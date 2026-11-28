@@ -1,0 +1,16 @@
+.git
+.env*
+!.env.example
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/dist
+.venv
+.local
+data
+attachments
+exports
+backups
+*.sql
+*.sqlite*
+md
