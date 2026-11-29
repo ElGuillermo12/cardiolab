@@ -1,6 +1,6 @@
 # Criteris de càlcul
 
-Tots els càlculs són del backend (`app/stats.py` i `app/domain.py`) sobre l’estat actual de les sessions. Les correccions es reflecteixen en la consulta següent. El frontend només converteix les unitats de visualització i dibuixa els gràfics; les comparacions entre dues sessions també provenen de l’API.
+L’API calcula les estadístiques i les comparacions sobre les sessions i els pesatges desats. Les correccions es reflecteixen en la consulta següent. La guia sobre l’[origen dels gràfics i de les dades visibles](origen-dades.md) indica els camps que utilitza cada pantalla.
 
 - **Període:** dates locals inclusives. La setmana comença dilluns. Els gràfics de volum inclouen setmanes i mesos sense sessions; els extrems poden representar períodes parcials segons el filtre.
 - **Sessions:** totes les registrades, incloses les interrompudes i exteriors. No hi ha una quota obligatòria.
@@ -13,4 +13,4 @@ Tots els càlculs són del backend (`app/stats.py` i `app/domain.py`) sobre l’
 - **Objectius:** les regles de límit prevalen sobre la idea de «més és millor». Dins d’un rang la diferència és zero, fora és la distància al límit traspassat. Sense resultat no hi ha judici. La valoració breu general és la introduïda per Work o manualment i no es dedueix de la suma de colors.
 - **Pes:** mesures ordenades per data i ID estable com a desempat; variació entre la primera i última del període. Una sola mesura no produeix una tendència. Es poden corregir i suprimir pesatges. Diversos pesatges el mateix dia s’admeten amb ID diferents.
 
-Les durades i distàncies es presenten habitualment en minuts i km; el contracte i les diferències detallades conserven segons i metres. La FC, el pendent i el desnivell mantenen unitats i orígens diferenciats.
+Els gràfics de durada i distància es presenten en minuts i km. Els objectius de durada es mostren en hores i minuts, i el contracte JSON conserva segons i metres. La FC, el pendent i el desnivell mantenen unitats i orígens diferenciats.
