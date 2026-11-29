@@ -1,6 +1,6 @@
 # CardioLab
 
-Registre privat d’entrenaments cardiovasculars, íntegrament en català (`ca-ES`). FastAPI + React/TypeScript + Tailwind CSS + Chart.js + MariaDB, amb una única API i Docker Compose. El pla es conserva com a part de cada sessió històrica; la interpretació i el següent entrenament es treballen al xat.
+Registre privat d’entrenaments cardiovasculars, íntegrament en català (`ca-ES`). FastAPI + React/TypeScript + Tailwind CSS + Chart.js + MariaDB, amb una única API i Docker Compose. El xat de projecte coordina el desenvolupament amb Codex. El xat d’entrenament interpreta les dades que li faciliti el propietari, prepara els plans i genera el JSON. CardioLab conserva el pla com a part de cada sessió històrica.
 
 ## Funcions de la primera versió
 
@@ -118,24 +118,28 @@ Git actualitza els fitxers que Nginx ja està servint. Recarrega la pàgina per 
 
 ### Canvis a l’API, a la base de dades o a la configuració dels contenidors
 
-La còpia atura temporalment web/backend per mantenir coherència, però no toca altres serveis. Fes-la **abans** de baixar canvis d’esquema. `.env` no està versionat i no es modifica amb Git.
+Fes la còpia **abans** de baixar la versió nova. Amb `--keep-stopped`, el web i l’API queden aturats després de completar la còpia i generar-ne el manifest. Així, Nginx comença a servir el frontend nou quan el backend ja ha aplicat les migracions i està saludable. Tria un directori de còpia nou.
 
 ```sh
 cd ~/cardiolab
 git status --short
-sh scripts/backup.sh
-git pull --ff-only
-docker compose -f compose.yaml -f compose.prod.yaml config -q
-docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
+(
+  set -e
+  sh scripts/backup.sh --keep-stopped backups/abans-actualitzacio
+  git pull --ff-only
+  docker compose -f compose.yaml -f compose.prod.yaml config -q
+  docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait backend
+  docker compose -f compose.yaml -f compose.prod.yaml up -d --no-deps --force-recreate --wait web
+)
 docker compose -f compose.yaml -f compose.prod.yaml ps
 docker compose -f compose.yaml -f compose.prod.yaml logs --tail=80 backend
 ```
 
-Els contenidors nous reutilitzen `cardiolab_database` i `cardiolab_attachments`. Les migracions pendents s’apliquen abans del servei. Verifica login, una sessió antiga, un adjunt i les estadístiques. Una reconstrucció no esborra dades. Si hi ha canvis locals, resol-los abans del `pull`; no utilitzis `reset --hard` per actualitzar.
+Si el script de la versió instal·lada encara no coneix `--keep-stopped`, substitueix la línia de còpia per `sh scripts/backup.sh backups/abans-actualitzacio` seguida de `docker compose -f compose.yaml -f compose.prod.yaml stop web backend` dins del mateix bloc. Si falla algun pas, consulta els registres i el [procediment de recuperació](#recuperació-duna-actualització-fallida).
+
+Els contenidors nous reutilitzen `cardiolab_database` i `cardiolab_attachments`. El fitxer `.env` és local. Verifica el login, una sessió antiga, un adjunt i les estadístiques. Si hi ha canvis locals, resol-los abans del `pull`; no utilitzis `reset --hard` per actualitzar.
 
 A la VM, treballa sobre `main` i utilitza els mateixos passos amb `CARDIOLAB_ENV=dev sh scripts/backup.sh` i `-f compose.dev.yaml`.
-
-Si l’actualització canvia `frontend/nginx.conf.template`, aplica la nova configuració al VPS amb `sh scripts/compose.sh up -d --no-deps --force-recreate --wait web`.
 
 ## Còpies i restauració coherent
 
@@ -146,7 +150,7 @@ sh scripts/backup.sh
 sh scripts/backup.sh backups/abans-actualitzacio
 ```
 
-La còpia conté `database.sql` (amb recreació de taules), `attachments.tar.gz`, `commit.txt` i `manifest.txt` amb SHA-256. Conté dades privades i hashes de contrasenya; el directori es crea amb permisos restrictius. Copia la carpeta a un lloc segur fora del VPS i desa `.env` separat en un gestor segur. No incloguis cap còpia en Git. La còpia reinicia els serveis encara que falli; si falla, no es considerarà vàlida sense manifest i verificació.
+La còpia conté `database.sql` (amb recreació de taules), `attachments.tar.gz`, `commit.txt` i `manifest.txt` amb SHA-256. Conté dades privades i hashes de contrasenya; el directori es crea amb permisos restrictius. Copia la carpeta a un lloc segur fora del VPS i desa `.env` separat en un gestor segur. No incloguis cap còpia en Git. En acabar es tornen a arrencar els serveis, llevat que s’hagi demanat `--keep-stopped` i la còpia s’hagi completat correctament.
 
 Restauració: reemplaça la BD i restaura els fitxers de la mateixa còpia. **Suprimeix els canvis posteriors a la còpia**. Conserva primer una còpia de l’estat actual i comprova el directori abans d’executar-la.
 
@@ -219,7 +223,7 @@ sh scripts/compose.sh up -d --wait backend web
 
 ## Desenvolupament i comprovacions
 
-Durant el desenvolupament prova els canvis desant el codi amb Vite en marxa i puja el codi font a `main` quan estigui llest. GitHub Actions compila la interfície i avança `production` quan la compilació ha passat. Les pestanyes obertes poden continuar carregant els recursos de la versió anterior.
+Durant el desenvolupament prova els canvis desant el codi amb Vite en marxa i puja el codi font a `main` quan estigui llest. GitHub Actions executa les proves del backend i compila la interfície abans d’avançar `production`. Les pestanyes obertes poden continuar carregant els recursos de la versió anterior.
 
 ### Comprovacions locals
 

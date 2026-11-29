@@ -1,8 +1,27 @@
 # Verificació de CardioLab v1
 
-Estat del 29 de novembre de 2026: implementació i bateria local amb Docker/MariaDB verificades. Les comprovacions específiques del VPS corresponen al propietari. Totes les proves utilitzen dades fictícies.
+Les comprovacions de la VM utilitzen dades fictícies. Les comprovacions específiques del VPS corresponen al propietari.
 
-## Resultats executats a la VM
+## Revisió prèvia al desplegament (29 de novembre de 2026)
+
+S’ha verificat el codi de `c3098ed` i el procediment de desplegament de `c6a11c2`.
+
+### Backend amb SQLite
+
+**27 proves superades.** La bateria comprova que una revisió antiga es rebutja abans de confirmar l’edició, que la reimportació parcial continua funcionant i que els pesatges del mateix dia s’ordenen pel registre. També comprova la migració 001 → 002 amb files existents, la comparació signada i la separació entre cinta i exterior a l’API. Continua apareixent l’avís de deprecació del client de proves de Starlette.
+
+### Navegador amb API i MariaDB a la VM
+
+**Tres fluxos Playwright superats** amb Chromium i Vite sobre un projecte Compose aïllat. El flux afegit obre una sessió en dues pestanyes, verifica que la segona rep un conflicte, comprova que 30 → 25 minuts es mostra com «−5 min» i comprova l’exportació per mes, dia i filtre sense intersecció. També comprova els trams vinculats, els no vinculats i el missatge d’error d’Inici si fallen les estadístiques. TypeScript compila correctament.
+
+### Migració, còpia i restauració amb MariaDB
+
+- En una còpia fictícia amb MariaDB 11.4 s’ha comprovat que, després de migrar de `001` a `002`, els valors 74 → 73 kg del mateix dia es mostren en aquest ordre i la variació és −1 kg.
+- S’han comparat el perfil, la sessió, els pesatges i els bytes d’un adjunt abans i després de migrar. El contingut coincideix. El web ha quedat aturat fins que el backend migrat ha estat saludable.
+- S’han introduït canvis posteriors a la còpia i s’ha provat el retorn al codi anterior i la restauració conjunta. La base de dades ha tornat a `001` i s’han recuperat el perfil, la sessió, els pesatges i els bytes de l’adjunt de la còpia.
+- La VM de treball s’ha actualitzat a `002` després de fer una còpia amb manifest verificat. La base de dades ha conservat el seu contenidor. El web i l’API han arrencat correctament.
+
+## Resultats inicials de la v1 a la VM
 
 | Comprovació | Resultat |
 |---|---|

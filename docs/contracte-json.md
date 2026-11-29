@@ -86,7 +86,9 @@ Les mitjanes de FC i velocitat no poden superar el màxim corresponent.
 
 `POST /api/workouts/preview`, multipart: `document` (text JSON), `files` repetit, `imported=true` per conservar el JSON original, `removed` (array JSON d’ID d’adjunts per suprimir). Valida el conjunt sense persistir-lo. Retorna les dades normalitzades, avisos de possibles duplicats, diferències abans/després i `revision`.
 
-`POST /api/workouts` rep els mateixos camps, més `expected_revision` retornada i un `request_id` únic de l’operació. Tots els canvis de BD i metadades dels fitxers es confirmen en una transacció. Una revisió antiga retorna 409. Repetir exactament una confirmació amb el mateix `request_id` retorna el rebut desat; reutilitzar-lo amb altres dades retorna 409. Reimportar el mateix ID no crea una segona sessió. Coincidències de data/durada només generen avisos, no fusions.
+En obrir una sessió per editar-la manualment, conserva la `revision` de `GET /api/workouts/{id}`. Envia-la com a `expected_revision` tant a la previsualització com a la confirmació. Si la sessió ha canviat, l’API respon amb 409 i demana recarregar-la. En una importació de JSON parcial es pot ometre aquest camp a la previsualització perquè aquesta parteixi de l’estat vigent.
+
+`POST /api/workouts` exigeix `expected_revision` i un `request_id` únic de l’operació. Per a una alta o reimportació, fes servir la revisió retornada per la previsualització. Tots els canvis de BD i metadades dels fitxers es confirmen en una transacció. Repetir exactament una confirmació amb el mateix `request_id` retorna el rebut desat; reutilitzar-lo amb altres dades retorna 409. Reimportar el mateix ID no crea una segona sessió. Coincidències de data/durada només generen avisos, no fusions.
 
 Una correcció és una fusió recursiva:
 
@@ -105,4 +107,4 @@ JSON individual: el document normalitzat, importable directament. JSON múltiple
 
 CSV: UTF-8 amb BOM, delimitador `;`, una fila per sessió, decimals amb punt per facilitar l’anàlisi. Capçaleres en català. Inclou ID, data local, estat, objectiu i indicacions, valoració i estat; per a cada mètrica, valor en la unitat del contracte, font efectiva, objectiu i diferència; minuts confirmats caminant/corrent, trot continu i cobertura completa. Els camps desconeguts queden buits. Els textos que poden activar fórmules de fulls de càlcul porten un apòstrof protector. CSV no inclou alternatives, mostres ni el detall complet de trams: utilitza JSON per conservar-los.
 
-L’exportació del filtre ignora la paginació (v1 retorna tot el conjunt) i correspon al dia seleccionat o al mes visible del calendari, intersectat amb el rang de dates. Tots els endpoints, exports, documentació i fitxers requereixen autenticació.
+L’exportació del filtre retorna tot el conjunt i correspon al dia seleccionat o al mes visible del calendari, intersectat amb el rang de dates. La interfície desactiva l’exportació del filtre quan les dates no tenen intersecció. L’exportació completa continua disponible. Tots els endpoints de dades, exports, documentació i fitxers requereixen autenticació.

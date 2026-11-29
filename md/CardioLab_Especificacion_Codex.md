@@ -10,13 +10,13 @@ Este documento consolida las decisiones posteriores al traspaso inicial de Cardi
 
 CardioLab es un registro privado para preparar resistencia cardiovascular y carrera de cara a la Course Navette de Mossos d'Esquadra. El usuario suele entrenar unas tres veces por semana, con frecuencia variable, principalmente en cinta. Una sesión habitual ronda los 30 minutos, con duración y tramos adaptados a los datos recientes. El objetivo del producto es facilitar el seguimiento y la siguiente decisión de entrenamiento con datos comparables. El propietario también quiere poder consultar su progreso y auditar qué ocurrió en cada sesión.
 
-ChatGPT Work actúa como interlocutor, entrenador y jefe de proyecto. Codex desarrolla y mantiene la aplicación puntualmente. Garmin Connect sigue siendo la fuente de los registros del reloj. El Garmin Forerunner 165 es el modelo previsto y todavía no se ha comprado. Las métricas disponibles en las primeras actividades reales podrán motivar ajustes. La app debe ser usable desde el primer día con datos de la cinta, un registro manual o un JSON parcial. Las pruebas usan únicamente datos sintéticos.
+Un chat asume la dirección del proyecto y coordina con Codex el desarrollo y mantenimiento de la aplicación. Un chat distinto asume el entrenamiento, interpreta los datos que facilite el propietario, prepara los planes y produce el JSON. Garmin Connect sigue siendo la fuente de los registros del reloj y el Forerunner 165 es el modelo de referencia. Las métricas disponibles en las primeras actividades reales podrán motivar ajustes. La app debe ser usable desde el primer día con datos de la cinta, un registro manual o un JSON parcial. Las pruebas usan únicamente datos sintéticos.
 
 El usuario prefiere mediciones objetivas y quiere enviar capturas sin reconstruir minutos ni estimar el esfuerzo. El flujo previsto es:
 
-1. El usuario pide en el chat el siguiente entrenamiento. Work consulta el historial y las estadísticas disponibles y entrega aquí el objetivo y el plan.
-2. El usuario entrena y registra una actividad normal si dispone del reloj. Pasa a Work las capturas de Garmin Connect, datos de la cinta y, cuando resulte útil, un CSV de divisiones u otro archivo disponible.
-3. Work prepara un único JSON con la sesión, el plan original, el resultado y la valoración. En v1 el usuario puede subirlo junto con los adjuntos en una sola operación o registrar la sesión manualmente.
+1. El usuario pide en el chat de entrenamiento el siguiente entrenamiento y le facilita el historial y las estadísticas disponibles. El chat prepara allí el objetivo y el plan.
+2. El usuario entrena y registra una actividad normal si dispone del reloj. Comparte con el chat de entrenamiento las capturas de Garmin Connect, datos de la cinta y, cuando resulte útil, un CSV de divisiones u otro archivo disponible.
+3. El chat de entrenamiento prepara un único JSON con la sesión, el plan original, el resultado y la valoración. En v1 el usuario puede subirlo junto con los adjuntos en una sola operación o registrar la sesión manualmente.
 4. CardioLab conserva el historial y calcula las comparaciones y tendencias. El ciclo se repite con los últimos datos relevantes.
 
 Las instrucciones del siguiente entrenamiento se entregan en el chat. El plan aparece en CardioLab como parte de una sesión histórica. La lectura y escritura directa desde Work se evaluarán después de que estén listos frontend y backend. La versión inicial se sostiene con formularios e importación/exportación JSON. Alojamiento íntegro en el VPS existente, sin IA integrada, API de pago, suscripciones adicionales ni sincronización automática con Garmin. PWA, temporizador, MCP e importación automática de FIT quedan para fases posteriores.
@@ -27,7 +27,7 @@ Toda la aplicación se mostrará exclusivamente en catalán de Cataluña (`ca-ES
 
 ### Inici
 
-Mostrar la última sesión, accesible desde su resumen, y una lectura rápida del progreso en duración y distancia. Incluir minutos caminando y corriendo y trote continuo más largo cuando los datos permitan calcularlos. Mostrar estados vacíos claros hasta tener registros. Una semana sin actividad es un dato del historial. No establecer cuotas semanales obligatorias.
+Mostrar la última sesión, accesible desde su resumen, y una lectura rápida del progreso en duración y distancia. Los minutos caminando y corriendo y el trote continuo más largo se consultan en Estadístiques cuando hay datos para calcularlos. Mostrar estados vacíos claros hasta tener registros. Una semana sin actividad es un dato del historial. No establecer cuotas semanales obligatorias.
 
 El botón **Registra una sessió** abre el formulario de alta desde Inici. Es un flujo secundario, fuera de la navegación principal. Añadir una tarjeta de peso con último valor, fecha y acción **Registra el pes**.
 
