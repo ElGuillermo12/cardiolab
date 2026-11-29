@@ -1,10 +1,10 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 const password = process.env.SYNTHETIC_PASSWORD || "ProvaFicticia-2026!";
 const root = process.env.CARDIOLAB_REPO || path.resolve("..");
-async function login(page: any) {
+async function login(page: Page) {
   await page.goto("/");
   await page.getByLabel("Nom d’usuari", { exact: true }).fill("prova");
   await page.getByLabel("Contrasenya", { exact: true }).fill(password);
@@ -12,15 +12,30 @@ async function login(page: any) {
   await expect(
     page.getByRole("navigation", { name: "Navegació principal" }),
   ).toBeVisible();
+
+  const response = await page.request.get("/api/me");
+  expect(response.ok()).toBeTruthy();
+  const me = await response.json();
+  if (!me.initialized) {
+    await expect(
+      page.getByRole("heading", { name: "Completa el teu perfil" }),
+    ).toBeVisible();
+    await page.getByLabel("Alçada (cm)", { exact: true }).fill("175");
+    await page.getByLabel("Pes inicial (kg)", { exact: true }).fill("74");
+    await page.getByRole("button", { name: "Desa i comença" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Últim entrenament" }),
+    ).toBeVisible();
+  }
+  return me.csrf;
 }
 
 test("regressions de revisió, comparació, trams i exportació", async ({ page, context }) => {
-  await login(page);
+  const csrf = await login(page);
   const prefix = `revisio-${randomUUID()}`;
-  const me = await (await page.request.get("/api/me")).json();
   async function register(id: string, duration: number) {
     const response = await page.request.post("/api/workouts", {
-      headers: { Origin: new URL(page.url()).origin, "X-CSRF-Token": me.csrf },
+      headers: { Origin: new URL(page.url()).origin, "X-CSRF-Token": csrf },
       multipart: {
         document: JSON.stringify({
           id,
@@ -114,16 +129,6 @@ test("flux complet: perfil, imports, historial, correccions, pes i exportacions"
   page.on("pageerror", (e) => errors.push(e.message));
   await page.setViewportSize({ width: 1440, height: 1000 });
   await login(page);
-  if (
-    await page
-      .getByRole("heading", { name: "Completa el teu perfil" })
-      .isVisible({ timeout: 5000 })
-      .catch(() => false)
-  ) {
-    await page.getByLabel("Alçada (cm)", { exact: true }).fill("175");
-    await page.getByLabel("Pes inicial (kg)", { exact: true }).fill("74");
-    await page.getByRole("button", { name: "Desa i comença" }).click();
-  }
   await expect(
     page.getByRole("heading", { name: "Hola, Usuari." }),
   ).toBeVisible();
