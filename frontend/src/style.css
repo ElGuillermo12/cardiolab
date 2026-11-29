@@ -19,6 +19,7 @@
   --line: #e3e8f0;
   --soft: #f0f3fa;
   --brand: #5653d8;
+  --primary-fill: var(--brand);
   --green: #15775f;
   --red: #bc3449;
   --orange: #9b620e;
@@ -65,6 +66,22 @@ button {
   border: 0;
   background: none;
   color: inherit;
+}
+:where(button, summary, .button, .text-link, .upload-zone, .dropdown a, .session-card) {
+  --hover-accent: var(--brand);
+  --hover-background: color-mix(in srgb, var(--hover-accent) 4%, var(--panel));
+  --hover-edge: color-mix(in srgb, var(--hover-accent) 48%, var(--line));
+  --hover-shadow: color-mix(in srgb, var(--hover-accent) 12%, transparent);
+}
+:where(button, summary, .button, .text-link, .upload-zone, .dropdown a) {
+  border-radius: 8px;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+@media (hover: hover) {
+  :is(button, summary, .button, .text-link, .upload-zone, .dropdown a):hover:not(:disabled) {
+    background-color: var(--hover-background);
+    box-shadow: inset 0 0 0 1px var(--hover-edge), 0 4px 12px var(--hover-shadow);
+  }
 }
 h1,
 h2,
@@ -196,22 +213,18 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   white-space: nowrap;
 }
 .primary {
-  background: var(--brand);
+  --hover-background: color-mix(in srgb, var(--primary-fill), black 14%);
+  background: var(--primary-fill);
   color: white;
   box-shadow: 0 3px 8px #5653d824;
-}
-.primary:hover {
-  background: #4642bf;
 }
 .secondary {
   background: var(--panel);
   border: 1px solid var(--line);
 }
-.secondary:hover,
-.chip:hover {
-  background: var(--soft);
-}
 .danger-button {
+  --hover-accent: var(--red);
+  --hover-background: color-mix(in srgb, var(--hover-accent) 10%, var(--panel));
   color: var(--red);
   background: #dc526b12;
   border: 1px solid #dc526b30;
@@ -222,9 +235,6 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   flex-shrink: 0;
   border-radius: 9px;
 }
-.icon-button:hover {
-  background: var(--soft);
-}
 .text-button,
 .text-link {
   display: inline-flex;
@@ -233,9 +243,6 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   color: var(--brand);
   font-weight: 570;
   font-size: 0.875rem;
-}
-.text-link:hover {
-  text-decoration: underline;
 }
 .full {
   width: 100%;
@@ -335,10 +342,6 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   border-radius: 6px;
   white-space: nowrap;
   font-size: 0.875rem;
-}
-.dropdown a:hover,
-.dropdown button:hover {
-  background: var(--soft);
 }
 .main-nav {
   display: flex;
@@ -458,17 +461,20 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
 }
 .session-card {
   overflow: hidden;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 .card-link {
   display: block;
-  transition: background-color 150ms ease, box-shadow 150ms ease;
+  transition: background-color 150ms ease;
 }
-.session-card:hover {
-  border-color: color-mix(in srgb, var(--brand) 48%, var(--line));
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--brand) 12%, transparent);
-}
-.session-card:hover .card-link {
-  background: color-mix(in srgb, var(--brand) 4%, var(--panel));
+@media (hover: hover) {
+  .session-card:hover {
+    border-color: var(--hover-edge);
+    box-shadow: 0 8px 24px var(--hover-shadow);
+  }
+  .session-card:hover .card-link {
+    background-color: var(--hover-background);
+  }
 }
 .card-top {
   display: flex;
@@ -788,13 +794,12 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   border: 1px solid var(--line);
   font-size: 0.875rem;
 }
-.calendar-grid button:hover {
-  background: var(--soft);
-}
 .calendar-grid button.today {
   border-color: #9692e5;
 }
 .calendar-grid button.selected {
+  --hover-background: color-mix(in srgb, var(--brand) 15%, var(--panel));
+  --hover-edge: var(--brand);
   background: #5653d812;
   box-shadow: inset 0 0 0 1px var(--brand);
   border-color: var(--brand);
@@ -1200,15 +1205,12 @@ td a {
   --line: #2a3848;
   --soft: #1f2e3d;
   --brand: #a29afa;
+  --primary-fill: #7165df;
   --green: #64cdb0;
   --red: #ff8da0;
   --orange: #edbc6a;
   background: var(--bg);
   color: var(--text);
-}
-[data-theme="dark"] .primary {
-  background: #7165df;
-  color: #fff;
 }
 [data-theme="dark"] .avatar {
   background: #333451;
