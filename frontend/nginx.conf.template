@@ -1,0 +1,39 @@
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    server_tokens off;
+    client_max_body_size 48m;
+    set_real_ip_from ${TRUSTED_PROXY_CIDR};
+    real_ip_header X-Forwarded-For;
+    real_ip_recursive on;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Referrer-Policy same-origin always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+    error_page 413 = @too_large;
+    error_page 502 503 504 = @unavailable;
+    location @too_large {
+        default_type application/json;
+        return 413 '{"detail":"La càrrega supera el límit de 48 MiB."}';
+    }
+    location @unavailable {
+        default_type application/json;
+        return 503 '{"detail":"CardioLab no està disponible temporalment. Torna-ho a provar."}';
+    }
+    location /api/ {
+        proxy_pass http://backend:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Origin $http_origin;
+        proxy_read_timeout 90s;
+        proxy_intercept_errors on;
+    }
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+    location ~ /\. { deny all; }
+}

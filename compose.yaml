@@ -1,0 +1,81 @@
+name: cardiolab
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: cardiolab
+      MARIADB_USER: cardiolab
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Cal configurar DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Cal configurar DB_ROOT_PASSWORD}
+      TZ: Europe/Madrid
+    volumes:
+      - database:/var/lib/mysql
+    networks: [private]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    logging:
+      options: { max-size: 10m, max-file: "3" }
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_NAME: cardiolab
+      DB_USER: cardiolab
+      DB_PASSWORD: ${DB_PASSWORD:?Cal configurar DB_PASSWORD}
+      ATTACHMENTS_DIR: /data/attachments
+      APP_ORIGIN: ${APP_ORIGIN:-http://localhost:8080}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TZ: Europe/Madrid
+    volumes:
+      - attachments:/data/attachments
+    networks: [private]
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          CMD,
+          python,
+          -c,
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    security_opt: [no-new-privileges:true]
+    logging:
+      options: { max-size: 10m, max-file: "3" }
+  web:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    environment:
+      TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-127.0.0.1/32}
+      NGINX_ENVSUBST_FILTER: TRUSTED_PROXY_CIDR
+    depends_on:
+      backend: { condition: service_healthy }
+    networks: [private]
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1/]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    security_opt: [no-new-privileges:true]
+    logging:
+      options: { max-size: 10m, max-file: "3" }
+networks:
+  private:
+    internal: true
+volumes:
+  database:
+    name: cardiolab_database
+  attachments:
+    name: cardiolab_attachments

@@ -1,0 +1,22 @@
+services:
+  backend:
+    environment:
+      APP_ORIGIN: https://cardiolab.gserrat.cat
+      COOKIE_SECURE: "true"
+  web:
+    networks: [private, proxy]
+    environment:
+      TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:?Cal indicar la subxarxa de proxy}
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.cardiolab.rule: Host(`cardiolab.gserrat.cat`)
+      traefik.http.routers.cardiolab.entrypoints: websecure
+      traefik.http.routers.cardiolab.tls: "true"
+      traefik.http.routers.cardiolab.tls.certresolver: myresolver
+      traefik.http.routers.cardiolab.service: cardiolab
+      traefik.http.services.cardiolab.loadbalancer.server.port: "80"
+networks:
+  proxy:
+    external: true
+    name: proxy
