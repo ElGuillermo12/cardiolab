@@ -12,6 +12,7 @@ services:
         exec ../node_modules/.bin/vite --host 0.0.0.0 --strictPort
     environment:
       CARDIOLAB_API_TARGET: http://backend:8000
+      CARDIOLAB_VITE_CACHE_DIR: /home/node/node_modules/.vite
       CARDIOLAB_VITE_POLL: "true"
     volumes: !override
       - ./frontend:/home/node/frontend:ro
