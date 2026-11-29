@@ -107,13 +107,17 @@ A la VM, executa l’última ordre com a `CARDIOLAB_ENV=dev sh scripts/compose.s
 
 ### Canvis només a la interfície
 
+Des del directori de CardioLab (`~/cardiolab` al VPS o `~/projectes/cardiolab` a la VM), executa una sola ordre.
+
 ```sh
-cd ~/cardiolab
-git pull --ff-only origin main
-sh scripts/publish-web.sh
+sh scripts/update-web.sh
 ```
 
-A la VM, usa `cd ~/projectes/cardiolab`. Si ja has editat el codi localment, executa només l’ordre de publicació. L’script compila amb Node 22.12+ si hi ha npm instal·lat, o amb un contenidor temporal de Node 22. Nginx continua servint la versió anterior fins que s’ha compilat la nova. L’script publica primer els recursos amb noms versionats i després substitueix l’HTML d’una sola operació. Els contenidors de CardioLab continuen en funcionament.
+L’ordre baixa `origin/main`, comprova que l’actualització es pot aplicar directament i publica el frontend. Si detecta canvis a l’API o a la configuració dels contenidors, s’atura abans d’avançar la branca. En aquest cas, segueix els passos de l’apartat següent. Durant una actualització de la interfície, tots els serveis continuen en funcionament i es conserven la base de dades, els adjunts i `.env`.
+
+Si la instal·lació ja serveix la web de `.local/web/` però encara no té aquest script, baixa’l una vegada amb `git pull --ff-only origin main`.
+
+La compilació utilitza Node 22.12+ si hi ha npm instal·lat, o un contenidor temporal de Node 22. Nginx serveix la versió anterior fins que la nova està disponible. Si la compilació falla, pots tornar a executar l’ordre un cop resolta la causa. Per publicar canvis que estàs fent localment a la VM, executa `sh scripts/publish-web.sh`.
 
 Si vols comprovar un canvi senzill d’HTML a la VM, edita `.local/web/index.html` i recarrega amb F5. Per incorporar un canvi a la versió i conservar-lo, fes-lo a `frontend/index.html` i publica’l amb l’script. La publicació genera de nou l’HTML a partir del codi font. Per veure els canvis del codi font mentre edites, també pots usar Vite en mode desenvolupament, tal com s’indica més avall.
 
