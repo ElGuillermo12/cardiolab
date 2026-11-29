@@ -22,3 +22,5 @@ backups/
 *.key
 .local/
 md/CardioLab_traspaso_ChatGPT_Work.md
+
+.ruff_cache/
