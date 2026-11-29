@@ -1,2 +1,2 @@
-deploy/web/assets/index-BGIl1grn.js
 deploy/web/assets/index-BGcGmYGq.css
+deploy/web/assets/index-J21DdZfx.js
