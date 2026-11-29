@@ -19,7 +19,6 @@ import {
   formatMetric,
   formatMetricValue,
   formatTarget,
-  formatDuration,
   go,
   labels,
   metrics,
@@ -123,10 +122,9 @@ export function WeightForm({
   );
 }
 export function Home({ user, refresh }: { user: any; refresh: () => void }) {
-  const [version, setVersion] = useState(0),
-    [weigh, setWeigh] = useState(false);
-  const { data: entries, error } = useLoad<Entry[]>("/workouts", version);
-  const { data: stats } = useLoad<any>("/statistics", version);
+  const [weigh, setWeigh] = useState(false);
+  const { data: entries, error } = useLoad<Entry[]>("/workouts");
+  const { data: stats } = useLoad<any>("/statistics");
   const last = entries?.[0];
   const evolution = stats?.evolution || [];
   return (
@@ -171,74 +169,25 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
           note={`${stats?.volume.distance_m_coverage ?? 0} sessions amb distància`}
         />
       </div>
-      <div className="home-grid">
-        <div>
-          <div className="section-heading">
-            <h2>Últim entrenament</h2>
-          </div>
-          {!entries ? (
-            <Loading />
-          ) : last ? (
-            <SessionCard entry={last} />
-          ) : (
-            <div className="panel">
-              <Empty title="El primer pas comença aquí">
-                Registra una sessió manualment o puja un JSON amb les teves
-                dades.
-              </Empty>
-              <a className="button secondary empty-action" href="#/register">
-                Registra una sessió
-              </a>
-            </div>
-          )}
-          {last && (
-            <div className="activity-strip panel">
-              {[
-                ["walk_s", "Caminant"],
-                ["run_s", "Corrent"],
-                [
-                  "longest_run_s",
-                  last.activity.complete
-                    ? "Trot continu més llarg"
-                    : "Tram continu confirmat més llarg",
-                ],
-              ].map(([k, label]) => (
-                <div key={k}>
-                  <p className="muted small">{label}</p>
-                  <strong>
-                    {formatDuration((last.activity as any)[k])}
-                  </strong>
-                </div>
-              ))}
-              <p className="muted small">
-                {last.activity.complete
-                  ? "Trams amb cobertura completa."
-                  : "Dades parcials: només es compten trams confirmats."}
-              </p>
-            </div>
-          )}
+      <section aria-labelledby="latest-workout-title">
+        <div className="section-heading">
+          <h2 id="latest-workout-title">Últim entrenament</h2>
         </div>
-        <aside className="weight-card panel">
-          <div className="icon-tile">
-            <Weight size={22} />
+        {!entries ? (
+          <Loading />
+        ) : last ? (
+          <SessionCard entry={last} />
+        ) : (
+          <div className="panel">
+            <Empty title="El primer pas comença aquí">
+              Registra una sessió manualment o puja un JSON amb les teves dades.
+            </Empty>
+            <a className="button secondary empty-action" href="#/register">
+              Registra una sessió
+            </a>
           </div>
-          <p className="eyebrow">Alçada i pes</p>
-          <h2>Una altra perspectiva</h2>
-          <div className="weight-value">
-            {fmt(user.last_weight?.kg)} {user.last_weight && <span>kg</span>}
-          </div>
-          <p className="muted">
-            {user.last_weight
-              ? dateFmt(user.last_weight.date)
-              : "Encara no has registrat cap pes."}
-          </p>
-          <button className="secondary" onClick={() => setWeigh(true)}>
-            <Plus size={16} />
-            Registra el pes
-          </button>
-          <p className="small muted">Consulta’n l’evolució a Estadístiques.</p>
-        </aside>
-      </div>
+        )}
+      </section>
       <div className="two-col">
         <Plot
           title="Temps per sessió"
@@ -272,14 +221,38 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
           note="Últims 90 dies. Les distàncies poden provenir de fonts diferents."
         />
       </div>
+      <aside
+        className="weight-card panel toolbar"
+        aria-labelledby="home-weight-title"
+      >
+        <div className="weight-summary">
+          <div className="icon-tile" aria-hidden="true">
+            <Weight size={22} />
+          </div>
+          <div>
+            <h2 id="home-weight-title">Últim pes registrat</h2>
+            {user.last_weight ? (
+              <>
+                <p className="weight-value">
+                  {fmt(user.last_weight.kg)} <span>kg</span>
+                </p>
+                <p className="muted small">{dateFmt(user.last_weight.date)}</p>
+              </>
+            ) : (
+              <p className="muted small">Encara no has registrat cap pes.</p>
+            )}
+          </div>
+        </div>
+        <div className="weight-actions">
+          <button className="secondary" onClick={() => setWeigh(true)}>
+            <Plus size={16} />
+            Registra el pes
+          </button>
+          <p className="small muted">Consulta’n l’evolució a Estadístiques.</p>
+        </div>
+      </aside>
       {weigh && (
-        <WeightForm
-          close={() => setWeigh(false)}
-          done={() => {
-            setVersion((v) => v + 1);
-            refresh();
-          }}
-        />
+        <WeightForm close={() => setWeigh(false)} done={refresh} />
       )}
     </>
   );

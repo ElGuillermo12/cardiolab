@@ -413,18 +413,14 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   gap: 1rem;
   margin: 1.7rem 0 1rem;
 }
-.home-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 2.5fr) minmax(0, 1fr);
-  gap: 1.5rem;
-  align-items: start;
-}
-.home-grid .section-heading {
-  margin-top: 0;
-}
 .weight-card {
   padding: 1.5rem;
-  margin-top: 2.8rem;
+  margin-top: 0.5rem;
+}
+.weight-summary {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
 }
 .icon-tile {
   display: flex;
@@ -432,32 +428,33 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   justify-content: center;
   width: 44px;
   height: 44px;
+  flex-shrink: 0;
   background: #eaf7f2;
   color: var(--green);
   border-radius: 12px;
-  margin-bottom: 1.7rem;
-}
-.weight-card .eyebrow {
-  color: var(--green);
-  font-size: 0.7rem;
 }
 .weight-card h2 {
   font-size: 1.05rem;
 }
+.weight-card p {
+  margin: 0;
+}
 .weight-value {
-  font-size: 2.8rem;
+  font-size: 2rem;
+  line-height: 1.2;
   letter-spacing: -0.055em;
   font-weight: 700;
-  margin: 1.3rem 0 0;
 }
 .weight-value span {
   font-size: 1rem;
   letter-spacing: 0;
   color: var(--muted);
 }
-.weight-card .secondary {
-  width: 100%;
-  margin: 1rem 0;
+.weight-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
 }
 .session-card {
   overflow: hidden;
@@ -601,23 +598,6 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   font-size: 0.75rem;
   padding: 0.25rem 0.5rem;
 }
-.activity-strip {
-  padding: 1rem 1.3rem;
-  display: flex;
-  gap: 1.4rem;
-  flex-wrap: wrap;
-  margin-top: 1rem;
-}
-.activity-strip > div {
-  flex: 1;
-}
-.activity-strip > p {
-  width: 100%;
-  margin: 0;
-}
-.activity-strip p {
-  margin: 0 0 0.35rem;
-}
 .two-col {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -629,6 +609,7 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   gap: 1.3rem;
 }
 .chart-panel {
+  min-width: 0;
   padding: 1.4rem;
   margin: 1.5rem 0;
 }
@@ -1253,9 +1234,6 @@ td a {
   }
 }
 @media (max-width: 1000px) {
-  .home-grid {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-  }
   .session-columns {
     gap: 1rem;
     padding: 1.1rem;
@@ -1358,24 +1336,12 @@ td a {
   .stat .small {
     font-size: 0.75rem;
   }
-  .home-grid,
   .two-col,
   .three-col {
     grid-template-columns: 1fr;
   }
-  .weight-card {
-    margin-top: 0;
-  }
-  .weight-card .icon-tile {
-    float: right;
-    margin: 0;
-  }
-  .weight-value {
-    margin: 0.5rem 0 0;
-    font-size: 2rem;
-  }
-  .weight-card .secondary {
-    margin: 0.7rem 0;
+  .weight-actions {
+    align-items: flex-start;
   }
   .session-columns {
     grid-template-columns: 1fr;
@@ -1401,12 +1367,6 @@ td a {
   }
   .results-grid {
     gap: 0.8rem;
-  }
-  .activity-strip {
-    gap: 1rem;
-  }
-  .activity-strip > div:last-of-type {
-    flex-basis: 100%;
   }
   .chart-panel {
     margin: 0.5rem 0;
