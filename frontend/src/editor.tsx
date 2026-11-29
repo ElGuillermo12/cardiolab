@@ -6,10 +6,10 @@ import {
   fmt,
   dateFmt,
   formatMetric,
+  formatTarget,
   go,
   labels,
   metrics,
-  targetText,
   type Doc,
   type Entry,
   type Attachment,
@@ -172,7 +172,7 @@ export function Editor({ identifier }: { identifier?: string }) {
             .filter(([, t]) => t)
             .map(([k, t]) => (
               <p key={k}>
-                {metrics[k][0]}: {targetText(t!)} {metrics[k][1]}
+                {metrics[k][0]}: {formatTarget(k, t!)}
               </p>
             ))}
           <p>

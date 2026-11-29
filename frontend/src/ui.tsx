@@ -19,10 +19,10 @@ import {
   dateFmt,
   fmt,
   formatMetric,
+  formatTarget,
   go,
   labels,
   metrics,
-  targetText,
   type Entry,
 } from "./data";
 ChartJS.register(
@@ -191,7 +191,7 @@ export function SessionCard({ entry }: { entry: Entry }) {
               <div className="target-list">
                 {targets.map(([key, t]) => (
                   <span key={key}>
-                    {metrics[key][0]}: {targetText(t!)} {metrics[key][1]}
+                    {metrics[key][0]}: {formatTarget(key, t!)}
                   </span>
                 ))}
               </div>

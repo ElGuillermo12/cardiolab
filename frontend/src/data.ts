@@ -153,24 +153,45 @@ export const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 export const val = (d: Doc, k: string) => d.resultado.metrics[k]?.value;
-export const formatDuration = (seconds: number | null | undefined) => {
+export const formatDuration = (
+  seconds: number | null | undefined,
+  fractionalMinutes = false,
+) => {
   if (seconds == null) return "No registrat";
-  const totalMinutes = Math.floor(seconds / 60);
+  const absoluteMinutes = Math.abs(seconds) / 60;
+  const totalMinutes = fractionalMinutes
+    ? Math.round(absoluteMinutes * 100) / 100
+    : Math.floor(absoluteMinutes);
   const hours = Math.floor(totalMinutes / 60);
-  const minutes = totalMinutes % 60;
-  return hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
+  const minutes = fmt(totalMinutes % 60, fractionalMinutes ? 2 : 0);
+  const duration = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
+  return seconds < 0 && totalMinutes > 0 ? `−${duration}` : duration;
+};
+export const formatMetricValue = (
+  key: string,
+  value: number | null | undefined,
+  fractionalMinutes = false,
+) => {
+  if (value == null) return "No registrat";
+  const unit = metrics[key][1];
+  if (unit === "s") return formatDuration(value, fractionalMinutes);
+  return `${fmt(value)} ${unit}`.trim();
 };
 export const formatMetric = (d: Doc, k: string) => {
   const v = val(d, k);
-  if (v == null) return "No registrat";
-  if (k === "duration_s") return formatDuration(v);
-  if (k === "distance_m") return `${fmt(v / 1000, 2)} km`;
-  return `${fmt(v)} ${metrics[k][1]}`.trim();
+  if (k === "distance_m" && v != null) return `${fmt(v / 1000, 2)} km`;
+  return formatMetricValue(k, v);
 };
-export const targetText = (t: Target) =>
-  t.kind === "range"
-    ? `${fmt(t.min)} – ${fmt(t.max)}`
-    : `${t.kind === "min" ? "≥ " : t.kind === "max" ? "≤ " : ""}${fmt(t.value)}`;
+export const formatTarget = (key: string, target: Target) => {
+  const unit = metrics[key][1];
+  const formatValue =
+    unit === "s" ? (seconds: number | null) => formatDuration(seconds, true) : fmt;
+  const values =
+    target.kind === "range"
+      ? `${formatValue(target.min)} – ${formatValue(target.max)}`
+      : `${target.kind === "min" ? "≥ " : target.kind === "max" ? "≤ " : ""}${formatValue(target.value)}`;
+  return unit === "s" ? values : `${values} ${unit}`.trim();
+};
 export const go = (route: string) => {
   window.location.hash = route;
 };

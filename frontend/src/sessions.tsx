@@ -17,15 +17,17 @@ import {
   dateFmt,
   fmt,
   formatMetric,
+  formatMetricValue,
+  formatTarget,
   formatDuration,
   go,
   labels,
   metrics,
   shortDate,
-  targetText,
   today,
   type Entry,
   type Doc,
+  type Target,
 } from "./data";
 import {
   useLoad,
@@ -581,7 +583,7 @@ function MetricRows({ keys, entry }: { keys: string[]; entry: Entry }) {
                   <summary>Altres fonts</summary>
                   {metric.alternatives.map((a, i) => (
                     <p className="small" key={i}>
-                      {fmt(a.value)} {metrics[key][1]} · {labels[a.source]}
+                    {formatMetricValue(key, a.value, true)} · {labels[a.source]}
                       {a.file && ` · ${a.file}`}
                     </p>
                   ))}
@@ -592,17 +594,12 @@ function MetricRows({ keys, entry }: { keys: string[]; entry: Entry }) {
               <>
                 <div>
                   <span className="field-caption">Objectiu</span>
-                  <strong>
-                    {targetText(target)} {metrics[key][1]}
-                  </strong>
+                  <strong>{formatTarget(key, target)}</strong>
                   <small className="muted">{labels[target.rule]}</small>
                 </div>
                 <div className={c?.status || "neutral"}>
                   <span className="field-caption">Diferència</span>
-                  <strong>
-                    {fmt(c?.difference)}
-                    {c?.difference != null ? ` ${metrics[key][1]}` : ""}
-                  </strong>
+                  <strong>{formatMetricValue(key, c?.difference, true)}</strong>
                   <small>{c?.label || "No registrat"}</small>
                 </div>
               </>
@@ -712,8 +709,7 @@ export function Detail({ identifier }: { identifier: string }) {
                         .filter(([, t]) => t)
                         .map(([k, t]) => (
                           <p key={k}>
-                            {metrics[k][0]}: {targetText(t as any)}{" "}
-                            {metrics[k][1]}
+                            {metrics[k][0]}: {formatTarget(k, t as Target)}
                           </p>
                         ))}
                     </td>
