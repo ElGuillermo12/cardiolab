@@ -73,7 +73,16 @@ docker network inspect proxy --format '{{range .IPAM.Config}}{{println .Subnet}}
 nano .env
 ```
 
-A `.env`, estableix dos secrets aleatoris diferents per a `DB_PASSWORD` i `DB_ROOT_PASSWORD`. Posa a `TRUSTED_PROXY_CIDR` la subxarxa IPv4 real de `proxy` obtinguda a l’ordre anterior (no `0.0.0.0/0`). El perfil de producció força `APP_ORIGIN=https://cardiolab.gserrat.cat` i `COOKIE_SECURE=true`; aquests valors no depenen del que quedés a `.env`.
+A `.env`, posa el primer secret generat a `DB_PASSWORD` i el segon a `DB_ROOT_PASSWORD`. Han de ser diferents. A `TRUSTED_PROXY_CIDR`, indica només la subxarxa IPv4 real de `proxy` obtinguda a l’ordre anterior.
+
+Escriu també aquests valors al `.env` del VPS. `compose.prod.yaml` aplica aquests mateixos valors al backend.
+
+```dotenv
+APP_ORIGIN=https://cardiolab.gserrat.cat
+COOKIE_SECURE=true
+```
+
+`WEB_PORT=8080` només s’utilitza a la VM amb `compose.dev.yaml`. Al VPS pots treure aquesta línia del `.env`. Traefik rep el trànsit HTTPS al seu port 443 i el passa al port 80 intern de Nginx per la xarxa `proxy`.
 
 ```sh
 cd ~/cardiolab
