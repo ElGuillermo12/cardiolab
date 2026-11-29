@@ -34,6 +34,12 @@ La VM requereix eines locals temporals perquè no tenia Python venv/Node prepara
 
 No han calgut correccions de codi en aquesta bateria. Les credencials locals aleatòries, les dades de prova i la còpia romanen fora de Git. Els contenidors de desenvolupament queden disponibles a la VM en loopback.
 
+## Publicació independent de la interfície
+
+- La migració inicial ha recreat només Nginx a la VM. El backend i MariaDB han conservat els seus contenidors.
+- Una edició temporal de `.local/web/index.html` s’ha vist a l’inici i en una ruta interna fins i tot amb una petició amb `If-Modified-Since`.
+- `sh scripts/publish-web.sh` ha compilat i publicat els fitxers. S’han comprovat l’HTML, els recursos versionats, el 404 d’un recurs inexistent i `/api/health`. Els tres contenidors han mantingut l’identificador i l’hora d’arrencada durant l’edició i la publicació.
+
 ## Comprovacions automàtiques
 
 - Backend: autenticació, cookies, CSRF, limitació d’intents, perfil inicial atòmic i idempotent, pesatges, invalidació de sessions en canviar la contrasenya.
@@ -48,7 +54,7 @@ No han calgut correccions de codi en aquesta bateria. Les credencials locals ale
 
 Per repetir les proves sobre dades fictícies a la VM:
 
-1. `docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait`.
+1. `sh scripts/publish-web.sh` i `docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait`.
 2. Crear compte fictici amb el CLI, completar perfil i importar els dos exemples amb PNG/CSV ficticis.
 3. Guardar recompte de sessions, pesatges i SHA-256 d’un adjunt descarregat.
 4. `CARDIOLAB_ENV=dev sh scripts/backup.sh backups/prova-v1`.

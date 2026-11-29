@@ -23,7 +23,9 @@ server {
         return 503 '{"detail":"CardioLab no està disponible temporalment. Torna-ho a provar."}';
     }
     location /api/ {
-        proxy_pass http://backend:8000;
+        resolver 127.0.0.11 valid=5s ipv6=off;
+        set $api http://backend:8000;
+        proxy_pass $api;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $remote_addr;
@@ -31,6 +33,14 @@ server {
         proxy_set_header Origin $http_origin;
         proxy_read_timeout 90s;
         proxy_intercept_errors on;
+    }
+    location = /index.html {
+        expires -1;
+        etag off;
+        if_modified_since off;
+    }
+    location /assets/ {
+        try_files $uri =404;
     }
     location / {
         try_files $uri $uri/ /index.html;

@@ -53,10 +53,16 @@ services:
     logging:
       options: { max-size: 10m, max-file: "3" }
   web:
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile
+    image: nginx:1.28-alpine
     restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ./.local/web
+        target: /usr/share/nginx/html
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./frontend/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
     environment:
       TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:-127.0.0.1/32}
       NGINX_ENVSUBST_FILTER: TRUSTED_PROXY_CIDR

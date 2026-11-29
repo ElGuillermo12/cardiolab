@@ -16,6 +16,8 @@ No s’inclouen IA, MCP, PWA, temporitzador, sincronització amb Garmin ni lectu
 
 `compose.yaml` és la base; `compose.dev.yaml` només publica la web en loopback de la VM i `compose.prod.yaml` l’uneix al Traefik existent. Projecte estable `cardiolab`, volums estables `cardiolab_database` i `cardiolab_attachments`. No s’ha d’utilitzar `docker compose down -v`, `docker volume prune` ni suprimir aquests volums en una actualització.
 
+Nginx serveix la interfície des de `.local/web/`, un directori de l’amfitrió muntat en mode de només lectura al contenidor. El codi font és a `frontend/`. Git exclou els fitxers publicats i la memòria cau de compilació.
+
 MariaDB guarda el compte, sessions d’accés, intents de login, pesatges, sessions d’entrenament, metadades d’adjunts i rebuts d’operació. El document normalitzat de cada sessió es desa en una columna JSON amb pla, objectius, trams, resultat i fonts. Els índexs de data i ID Garmin són relacionals. Alembic gestiona les migracions versionades; no es modifica l’esquema amb `create_all` en producció. Els fitxers són blobs per SHA-256 en un volum privat; no hi ha cap ruta estàtica cap als adjunts.
 
 ## Arrencada a la VM
@@ -33,6 +35,7 @@ openssl rand -hex 32
 nano .env
 # Assigna els dos valors generats, diferents, a DB_PASSWORD i DB_ROOT_PASSWORD.
 docker compose -f compose.yaml -f compose.dev.yaml config -q
+sh scripts/publish-web.sh
 docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait
 docker compose -f compose.yaml -f compose.dev.yaml exec backend python -m app.admin create-account
 ```
@@ -75,6 +78,7 @@ A `.env`, estableix dos secrets aleatoris diferents per a `DB_PASSWORD` i `DB_RO
 ```sh
 cd ~/cardiolab
 docker compose -f compose.yaml -f compose.prod.yaml config -q
+sh scripts/publish-web.sh
 docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
 docker compose -f compose.yaml -f compose.prod.yaml exec backend python -m app.admin create-account
 docker compose -f compose.yaml -f compose.prod.yaml ps
@@ -86,6 +90,35 @@ La base de dades es crea i les migracions s’executen abans d’arrencar l’AP
 
 ## Actualització conservant BD i adjunts
 
+### Instal·lacions que encara serveixen la web des de la imatge Docker
+
+Fes aquest pas una sola vegada amb la base de dades i l’API ja en funcionament. El contenidor web es recrea amb el directori muntat.
+
+Al VPS, executa aquestes ordres.
+
+```sh
+cd ~/cardiolab
+git pull --ff-only origin main
+sh scripts/publish-web.sh
+sh scripts/compose.sh up -d --no-deps --wait web
+```
+
+A la VM, executa l’última ordre com a `CARDIOLAB_ENV=dev sh scripts/compose.sh up -d --no-deps --wait web`.
+
+### Canvis només a la interfície
+
+```sh
+cd ~/cardiolab
+git pull --ff-only origin main
+sh scripts/publish-web.sh
+```
+
+A la VM, usa `cd ~/projectes/cardiolab`. Si ja has editat el codi localment, executa només l’ordre de publicació. L’script compila amb Node 22.12+ si hi ha npm instal·lat, o amb un contenidor temporal de Node 22. Nginx continua servint la versió anterior fins que s’ha compilat la nova. L’script publica primer els recursos amb noms versionats i després substitueix l’HTML d’una sola operació. Els contenidors de CardioLab continuen en funcionament.
+
+Si vols comprovar un canvi senzill d’HTML a la VM, edita `.local/web/index.html` i recarrega amb F5. Per incorporar un canvi a la versió i conservar-lo, fes-lo a `frontend/index.html` i publica’l amb l’script. La publicació genera de nou l’HTML a partir del codi font. Per veure els canvis del codi font mentre edites, també pots usar Vite en mode desenvolupament, tal com s’indica més avall.
+
+### Canvis a l’API, a la base de dades o a la configuració dels contenidors
+
 La còpia atura temporalment web/backend per mantenir coherència, però no toca altres serveis. Fes-la **abans** de baixar canvis d’esquema. `.env` no està versionat i no es modifica amb Git.
 
 ```sh
@@ -94,6 +127,7 @@ git status --short
 sh scripts/backup.sh
 git pull --ff-only origin main
 docker compose -f compose.yaml -f compose.prod.yaml config -q
+sh scripts/publish-web.sh
 docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
 docker compose -f compose.yaml -f compose.prod.yaml ps
 docker compose -f compose.yaml -f compose.prod.yaml logs --tail=80 backend
@@ -102,6 +136,8 @@ docker compose -f compose.yaml -f compose.prod.yaml logs --tail=80 backend
 Els contenidors nous reutilitzen `cardiolab_database` i `cardiolab_attachments`. Les migracions pendents s’apliquen abans del servei. Verifica login, una sessió antiga, un adjunt i les estadístiques. Una reconstrucció no esborra dades. Si hi ha canvis locals, resol-los abans del `pull`; no utilitzis `reset --hard` per actualitzar.
 
 A la VM, utilitza els mateixos passos amb `CARDIOLAB_ENV=dev sh scripts/backup.sh` i `-f compose.dev.yaml`.
+
+Si l’actualització canvia `frontend/nginx.conf.template`, aplica la nova configuració amb `sh scripts/compose.sh up -d --no-deps --force-recreate --wait web` (amb `CARDIOLAB_ENV=dev` a la VM).
 
 ## Còpies i restauració coherent
 
@@ -134,6 +170,7 @@ cd ~/cardiolab
 # Conserva també l’estat fallit si és necessari per investigar-lo.
 docker compose -f compose.yaml -f compose.prod.yaml stop web backend
 git switch --detach "$(cat backups/abans-actualitzacio/commit.txt)"
+if [ -f scripts/publish-web.sh ]; then sh scripts/publish-web.sh; fi
 docker compose -f compose.yaml -f compose.prod.yaml build
 sh scripts/restore.sh backups/abans-actualitzacio --confirm-replace
 ```
