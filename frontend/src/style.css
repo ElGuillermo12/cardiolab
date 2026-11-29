@@ -1077,6 +1077,13 @@ td a {
   max-height: 480px;
   overflow: auto;
 }
+.initial-profile {
+  max-width: 44rem;
+}
+.initial-profile .page-heading {
+  justify-content: center;
+  text-align: center;
+}
 .profile-weight {
   display: flex;
   flex-direction: column;
