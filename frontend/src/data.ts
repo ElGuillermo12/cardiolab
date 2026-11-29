@@ -12,6 +12,12 @@ export type Metric = {
   file?: string | null;
   alternatives?: Metric[];
 };
+export type PlannedSegment = {
+  id: string;
+  activity: string;
+  description?: string | null;
+  targets: Record<string, Target | null>;
+};
 export type Segment = {
   id: string;
   planned_id?: string | null;
@@ -40,7 +46,7 @@ export type Doc = {
     description?: string | null;
     instructions?: string | null;
     targets: Record<string, Target | null>;
-    segments: any[];
+    segments: PlannedSegment[];
   };
   resultado: {
     metrics: Record<string, Metric | null>;

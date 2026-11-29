@@ -22,7 +22,7 @@ from fastapi.routing import APIRoute
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 from pydantic import ValidationError, Field
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, func
 from .db import (
     SessionLocal,
     Account,
@@ -163,11 +163,28 @@ def weight_dict(w):
     return {"id": w.id, "date": w.date.isoformat(), "kg": w.kg}
 
 
+def new_weight(db, *, id, date, kg):
+    # Els dos fluxos d’alta ja bloquegen el compte, incloent-hi les altes simultànies.
+    order = (db.scalar(select(func.max(Weight.created_order))) or 0) + 1
+    return Weight(id=id, date=date, kg=kg, created_order=order)
+
+
+def weight_history(db):
+    return [
+        weight_dict(w)
+        for w in db.scalars(select(Weight).order_by(Weight.date, Weight.created_order))
+    ]
+
+
 @app.get("/api/me", summary="Consulta les dades d’usuari")
 def me(auth: Auth):
     with SessionLocal() as db:
         a = db.get(Account, auth["account_id"])
-        w = db.scalar(select(Weight).order_by(Weight.date.desc(), Weight.id.desc()))
+        w = db.scalar(
+            select(Weight)
+            .order_by(Weight.date.desc(), Weight.created_order.desc())
+            .limit(1)
+        )
         return {
             "username": a.username,
             "first_name": a.first_name,
@@ -199,7 +216,11 @@ def update_profile(body: Profile, auth: Auth):
             day = body.date or date.today()
             if day > date.today():
                 fail(422, "La data del pes no pot ser futura.")
-            db.add(Weight(id="initial-profile", date=day, kg=body.initial_weight_kg))
+            db.add(
+                new_weight(
+                    db, id="initial-profile", date=day, kg=body.initial_weight_kg
+                )
+            )
             a.initialized = True
         a.first_name = body.first_name.strip()
         a.last_name = body.last_name.strip()
@@ -245,17 +266,14 @@ def add_weight(body: Weighing, auth: Auth):
         if w:
             w.date, w.kg = body.date, body.kg
         else:
-            db.add(Weight(id=body.id, date=body.date, kg=body.kg))
+            db.add(new_weight(db, id=body.id, date=body.date, kg=body.kg))
     return body.model_dump(mode="json")
 
 
 @app.get("/api/weights", summary="Consulta els pesatges")
 def weights(auth: Auth):
     with SessionLocal() as db:
-        return [
-            weight_dict(w)
-            for w in db.scalars(select(Weight).order_by(Weight.date, Weight.id))
-        ]
+        return weight_history(db)
 
 
 @app.delete("/api/weights/{identifier}", summary="Suprimeix un pesatge")
@@ -327,7 +345,7 @@ def differences(old, new, path=""):
     return out
 
 
-async def prepare(document, files, imported, removed, db):
+async def prepare(document, files, imported, removed, db, expected_revision=None):
     if len(document.encode()) > 4 * 1024 * 1024:
         fail(413, "El JSON supera el límit de 4 MiB.")
     patch = parse_json(document)
@@ -349,6 +367,13 @@ async def prepare(document, files, imported, removed, db):
         existing = match
         warnings.append(
             "L’identificador de Garmin ja existeix: es corregirà la sessió existent."
+        )
+    if expected_revision is not None and expected_revision != (
+        existing.revision if existing else 0
+    ):
+        fail(
+            409,
+            "La sessió ha canviat. Recarrega-la i revisa els canvis abans de continuar.",
         )
     canonical_patch = {**patch, "id": existing.id} if existing else patch
     combined = merge_patch(existing.document if existing else {}, canonical_patch)
@@ -429,10 +454,11 @@ async def preview(
     files: list[UploadFile] = File(default=[]),
     imported: bool = Form(False),
     removed: str = Form("[]"),
+    expected_revision: int | None = Form(None),
 ):
     with SessionLocal() as db:
         doc, existing, prepared, current, removals, warnings, changes = await prepare(
-            document, files, imported, removed, db
+            document, files, imported, removed, db, expected_revision
         )
         return {
             "document": doc,
@@ -492,12 +518,8 @@ async def save_workout(
                 )
             return receipt.response
         doc, existing, prepared, current, removals, warnings, changes = await prepare(
-            document, files, imported, removed, db
+            document, files, imported, removed, db, expected_revision
         )
-        if expected_revision != (existing.revision if existing else 0):
-            fail(
-                409, "La sessió ha canviat. Torna a previsualitzar abans de confirmar."
-            )
         if existing:
             row = existing
             new_files = any(
@@ -768,11 +790,7 @@ def stats(auth: Auth, start: date | None = None, end: date | None = None):
                 select(Training).order_by(Training.local_date, Training.id)
             )
         ]
-        ws = [
-            weight_dict(w)
-            for w in db.scalars(select(Weight).order_by(Weight.date, Weight.id))
-        ]
-        return statistics(docs, ws, start, end)
+        return statistics(docs, weight_history(db), start, end)
 
 
 @app.get("/api/metrics", summary="Consulta les mètriques i unitats del contracte")

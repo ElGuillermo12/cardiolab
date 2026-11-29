@@ -42,6 +42,6 @@ with SessionLocal.begin() as db:
                 revision=1,
             )
         )
-    db.add(Weight(id="synthetic-w1", date=date(2026, 11, 1), kg=74))
-    db.add(Weight(id="synthetic-w2", date=date(2026, 11, 15), kg=73.7))
+    db.add(Weight(id="synthetic-w1", date=date(2026, 11, 1), kg=74, created_order=1))
+    db.add(Weight(id="synthetic-w2", date=date(2026, 11, 15), kg=73.7, created_order=2))
 print("S’han carregat dues sessions i dos pesatges ficticis.")

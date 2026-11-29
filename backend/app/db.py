@@ -4,6 +4,7 @@ from sqlalchemy import (
     create_engine,
     String,
     Integer,
+    BigInteger,
     Float,
     Date,
     DateTime,
@@ -74,6 +75,7 @@ class Weight(Base):
     id: Mapped[str] = mapped_column(String(80), primary_key=True)
     date: Mapped[datetime] = mapped_column(Date, index=True)
     kg: Mapped[float] = mapped_column(Float)
+    created_order: Mapped[int] = mapped_column(BigInteger, unique=True, index=True)
 
 
 class Training(Base):

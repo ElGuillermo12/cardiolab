@@ -107,10 +107,25 @@ export function Heading({
 export function ExportMenu({
   url,
   label = "Exporta",
+  disabledBy,
 }: {
   url: string;
   label?: string;
+  disabledBy?: string;
 }) {
+  if (disabledBy) {
+    return (
+      <button
+        type="button"
+        className="secondary"
+        disabled
+        aria-describedby={disabledBy}
+      >
+        <Download size={16} />
+        {label}
+      </button>
+    );
+  }
   return (
     <details className="export-menu">
       <summary className="button secondary">

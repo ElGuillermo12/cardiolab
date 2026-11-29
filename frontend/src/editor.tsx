@@ -55,6 +55,7 @@ export function Editor({ identifier }: { identifier?: string }) {
     [raw, setRaw] = useState(""),
     [files, setFiles] = useState<File[]>([]),
     [existing, setExisting] = useState<Attachment[]>([]),
+    [openedRevision, setOpenedRevision] = useState<number | null>(null),
     [removed, setRemoved] = useState<string[]>([]),
     [error, setError] = useState(""),
     [structureErrors, setStructureErrors] = useState<Record<string, string>>(
@@ -69,6 +70,7 @@ export function Editor({ identifier }: { identifier?: string }) {
         .then((e: Entry) => {
           setDoc(e.document);
           setExisting(e.attachments);
+          setOpenedRevision(e.revision);
         })
         .catch((e) => setError(e.message))
         .finally(() => setLoading(false));
@@ -96,6 +98,7 @@ export function Editor({ identifier }: { identifier?: string }) {
     files.forEach((f) => body.append("files", f));
     return body;
   }
+  const editingRevision = mode === "manual" ? openedRevision : null;
   async function review(e: React.FormEvent) {
     e.preventDefault();
     setError("");
@@ -105,9 +108,13 @@ export function Editor({ identifier }: { identifier?: string }) {
     }
     setBusy(true);
     try {
+      const body = payload();
+      if (editingRevision !== null) {
+        body.set("expected_revision", String(editingRevision));
+      }
       const p = await api("/workouts/preview", {
         method: "POST",
-        body: payload(),
+        body,
       });
       setPreview(p);
       setRequestId(crypto.randomUUID());
@@ -124,7 +131,7 @@ export function Editor({ identifier }: { identifier?: string }) {
     try {
       const body = payload();
       body.set("request_id", requestId);
-      body.set("expected_revision", String(preview.revision));
+      body.set("expected_revision", String(editingRevision ?? preview.revision));
       const e = await api("/workouts", { method: "POST", body });
       go("/workouts/" + e.document.id);
     } catch (e: any) {
@@ -134,6 +141,9 @@ export function Editor({ identifier }: { identifier?: string }) {
     }
   }
   if (loading) return <Loading />;
+  if (identifier && openedRevision === null) {
+    return <ErrorBox text={error} />;
+  }
   if (preview) {
     const d: Doc = preview.document;
     return (
