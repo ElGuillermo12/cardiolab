@@ -22,9 +22,11 @@ MariaDB guarda el compte, sessions d’accés, intents de login, pesatges, sessi
 
 Requisits: Docker Engine, connector `docker compose`, Git i accés de l’usuari a Docker. No cal Node ni Python al sistema per utilitzar Compose. La VM no necessita Traefik ni Fail2Ban.
 
+El bloc següent és per a una instal·lació nova. Si la VM ja té un `.env` o s’hi han executat les proves de CardioLab, conserva les credencials existents i reprèn a partir de `docker compose … config -q`.
+
 ```sh
 cd ~/projectes/cardiolab
-cp .env.example .env
+cp -n .env.example .env
 chmod 600 .env
 openssl rand -hex 32
 openssl rand -hex 32
@@ -36,6 +38,20 @@ docker compose -f compose.yaml -f compose.dev.yaml exec backend python -m app.ad
 ```
 
 El comandament demana nom d’usuari, nom, cognoms i contrasenya amb entrada oculta, sense contrasenyes per defecte. Per a proves utilitza un compte fictici. Obre `http://localhost:8080` **a la VM**, inicia la sessió i completa alçada i pes. Si canvies `WEB_PORT` a `.env`, utilitza el mateix port a l’URL. S’accepta aquest origen exacte, no `127.0.0.1` com a alternativa. Els exemples d’`examples/` es poden importar des del formulari. No es carreguen dades de mostra automàticament.
+
+Si Compose informa que el backend no és saludable, consulta primer els seus logs.
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml logs --tail=40 backend
+```
+
+Si hi apareix `1045 Access denied for user 'cardiolab'`, recupera els valors de `DB_PASSWORD` i `DB_ROOT_PASSWORD` amb què es va inicialitzar el volum i torna a executar `up -d --build --wait`. MariaDB aplica els valors inicials només quan el volum és buit. Si has perdut els valors originals, conserva el volum i fes una còpia abans de restablir les credencials de MariaDB.
+
+Executa `create-account` quan el backend estigui saludable. Si ja hi ha un compte a la base de dades, utilitza el nom d’usuari d’aquell compte. Pots canviar-ne la contrasenya de manera interactiva amb aquesta ordre.
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml exec backend python -m app.admin reset-password
+```
 
 ## Instal·lació al VPS existent
 
