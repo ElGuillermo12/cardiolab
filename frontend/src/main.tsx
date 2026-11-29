@@ -215,9 +215,9 @@ function App() {
         ) : route === "/profile" ? (
           <Profile user={user} refresh={refresh} />
         ) : route === "/register" ? (
-          <Editor />
+          <Editor key={route} />
         ) : route.match(/^\/workouts\/[^/]+\/edit$/) ? (
-          <Editor identifier={route.split("/")[2]} />
+          <Editor key={route} identifier={route.split("/")[2]} />
         ) : route.startsWith("/workouts/") ? (
           <Detail identifier={route.split("/")[2]} />
         ) : route === "/workouts" ? (

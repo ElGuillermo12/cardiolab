@@ -76,10 +76,11 @@ def post(c, d, revision=0, request_id=None, files=None, imported=False, removed=
     )
 
 
-def preview(c, d, files=None):
-    return c.post(
-        "/api/workouts/preview", data={"document": json.dumps(d)}, files=files
-    )
+def preview(c, d, files=None, revision=None):
+    data = {"document": json.dumps(d)}
+    if revision is not None:
+        data["expected_revision"] = str(revision)
+    return c.post("/api/workouts/preview", data=data, files=files)
 
 
 def png():
@@ -181,6 +182,62 @@ def test_initial_profile_atomic_idempotent_and_password(logged):
         == 200
     )
     assert logged.get("/api/me").status_code == 401
+
+
+def test_same_day_weights_follow_creation_order_after_corrections(logged):
+    day = date.today().isoformat()
+    assert (
+        logged.put(
+            "/api/me",
+            json={
+                "first_name": "Usuari",
+                "last_name": "Fictici",
+                "height_cm": 175,
+                "initial_weight_kg": 74,
+                "date": day,
+            },
+        ).status_code
+        == 200
+    )
+    new = {"id": "a-first-alphabetically", "date": day, "kg": 73}
+    assert logged.post("/api/weights", json=new).status_code == 200
+    assert logged.get("/api/me").json()["last_weight"] == new
+    assert [w["kg"] for w in logged.get("/api/weights").json()] == [74, 73]
+    url = f"/api/statistics?start={day}&end={day}"
+    stats = logged.get(url).json()
+    assert [w["kg"] for w in stats["weights"]] == [74, 73]
+    assert stats["weight_change_kg"] == -1
+
+    assert (
+        logged.post(
+            "/api/weights",
+            json={
+                "id": "initial-profile",
+                "date": day,
+                "kg": 74.5,
+            },
+        ).status_code
+        == 200
+    )
+    assert logged.get("/api/me").json()["last_weight"] == new
+    assert logged.get(url).json()["weight_change_kg"] == -1.5
+
+
+def test_manual_preview_rejects_a_stale_snapshot(logged):
+    original = doc()
+    assert post(logged, original).status_code == 200
+    assert preview(logged, original, revision=1).json()["revision"] == 1
+    corrected = {**original, "plan": {**original["plan"], "objective": "Canvi recent"}}
+    assert post(logged, corrected, revision=1).json()["revision"] == 2
+    conflict = preview(logged, original, revision=1)
+    assert conflict.status_code == 409 and "Recarrega-la" in conflict.json()["detail"]
+    assert post(logged, original, revision=1).status_code == 409
+    partial = {"id": original["id"], "resultado": {"observations": "Nota nova"}}
+    assert preview(logged, partial).json()["revision"] == 2
+    assert (
+        post(logged, partial, revision=2).json()["document"]["plan"]["objective"]
+        == "Canvi recent"
+    )
 
 
 def test_preview_no_write_and_atomic_commit(logged):
@@ -526,8 +583,17 @@ def test_target_semantics_and_zero_reference():
 
 def test_heart_comparability():
     docs = []
-    for i, speed in enumerate([6, 6.2, 8]):
+    for i, (modality, speed) in enumerate(
+        [
+            ("treadmill", 6),
+            ("treadmill", 6.2),
+            ("treadmill", 8),
+            ("outdoor", 6),
+            ("outdoor", 6.2),
+        ]
+    ):
         d = doc(str(i))
+        d["modality"] = modality
         d["resultado"]["segments"] = [
             {
                 "id": "run",
@@ -540,12 +606,24 @@ def test_heart_comparability():
                 "hr_avg_bpm": 120 + i * 10,
             }
         ]
+        if speed == 8:
+            d["resultado"]["segments"].append(
+                {
+                    **d["resultado"]["segments"][0],
+                    "id": "run2",
+                    "start_s": 120,
+                    "end_s": 240,
+                }
+            )
         docs.append(Workout.model_validate(d).model_dump(mode="json"))
     s = statistics(docs, [], date(2026, 10, 1), date(2026, 10, 31))
-    assert (
-        s["heart_groups"][0]["count"] == 2 and s["heart_groups"][0]["hr_avg_bpm"] == 125
-    )
-    assert s["heart_groups"][1]["count"] == 1
+    assert [
+        (g["modality"], g["count"], g["hr_avg_bpm"]) for g in s["heart_groups"]
+    ] == [
+        ("treadmill", 2, 125),
+        ("outdoor", 2, 155),
+    ]
+    assert len(s["heart_descriptive"]) == 5
 
 
 def test_comparison_computed_by_backend(logged):
@@ -555,6 +633,8 @@ def test_comparison_computed_by_backend(logged):
     assert post(logged, second).status_code == 200
     r = logged.get("/api/compare?first=synthetic-1&second=second")
     assert r.status_code == 200 and r.json()["duration_s"]["difference"] == 200
+    reverse = logged.get("/api/compare?first=second&second=synthetic-1")
+    assert reverse.json()["duration_s"]["difference"] == -200
     assert r.json()["calories_kcal"]["difference"] is None
 
 

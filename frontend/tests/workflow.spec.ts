@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 const password = process.env.SYNTHETIC_PASSWORD || "ProvaFicticia-2026!";
 const root = process.env.CARDIOLAB_REPO || path.resolve("..");
 async function login(page: any) {
@@ -12,6 +13,100 @@ async function login(page: any) {
     page.getByRole("navigation", { name: "Navegació principal" }),
   ).toBeVisible();
 }
+
+test("regressions de revisió, comparació, trams i exportació", async ({ page, context }) => {
+  await login(page);
+  const prefix = `revisio-${randomUUID()}`;
+  const me = await (await page.request.get("/api/me")).json();
+  async function register(id: string, duration: number) {
+    const response = await page.request.post("/api/workouts", {
+      headers: { Origin: new URL(page.url()).origin, "X-CSRF-Token": me.csrf },
+      multipart: {
+        document: JSON.stringify({
+          id,
+          local_date: "2026-10-15",
+          plan: {
+            objective: id,
+            segments: [{ id: "previst-1", activity: "walk" }, { id: "previst-sense-resultat" }],
+          },
+          resultado: {
+            metrics: { duration_s: { value: duration, source: "user" } },
+            segments: [
+              { id: "vinculat-1", planned_id: "previst-1", activity: "walk", start_s: 0, end_s: 300, source: "user" },
+              { id: "sense-pla-1", activity: "run", start_s: 300, end_s: 450, source: "user" },
+            ],
+          },
+        }),
+        request_id: randomUUID(),
+        expected_revision: "0",
+      },
+    });
+    expect(response.ok(), await response.text()).toBeTruthy();
+  }
+  const first = `${prefix}-a`;
+  const second = `${prefix}-b`;
+  await register(first, 1800);
+  await register(second, 1500);
+
+  const staleTab = await context.newPage();
+  for (const tab of [page, staleTab]) {
+    await tab.goto(`/#/workouts/${first}/edit`);
+    await expect(tab.getByRole("textbox", { name: "Objectiu", exact: true })).toHaveValue(first);
+  }
+  await page.getByRole("textbox", { name: "Objectiu", exact: true }).fill("Objectiu de la primera pestanya");
+  await page.getByRole("button", { name: "Previsualitza la sessió" }).click();
+  await page.getByRole("button", { name: "Confirma i desa" }).click();
+  await expect(page.getByRole("heading", { name: "Dades generals" })).toBeVisible();
+  await expect(page.getByRole("row").filter({ hasText: "previst-1" })).toContainText("vinculat-1");
+  await expect(page.getByRole("row").filter({ hasText: "previst-sense-resultat" })).toContainText("No registrat");
+  await expect(page.getByRole("row").filter({ hasText: "sense-pla-1" })).toContainText("No registrat");
+
+  await staleTab.getByRole("textbox", { name: "Observacions i incidències" }).fill("Canvi de la pestanya antiga");
+  await staleTab.getByRole("button", { name: "Previsualitza la sessió" }).click();
+  await expect(staleTab.getByRole("alert")).toContainText("Recarrega-la");
+  await expect(staleTab.getByRole("button", { name: "Confirma i desa" })).toHaveCount(0);
+  expect((await (await page.request.get(`/api/workouts/${first}`)).json()).document.plan.objective)
+    .toBe("Objectiu de la primera pestanya");
+  await staleTab.close();
+
+  await page.goto("/#/stats");
+  await page.getByLabel("Primera sessió").selectOption(first);
+  await page.getByLabel("Segona sessió").selectOption(second);
+  const durationRow = page.getByRole("row", { name: /^Durada 30 min 25 min/ });
+  await expect(durationRow.getByRole("cell").last()).toHaveText("−5 min");
+
+  await page.goto("/#/workouts");
+  await page.getByLabel("Des de", { exact: true }).fill("2026-10-01");
+  await page.getByLabel("Fins a", { exact: true }).fill("2026-10-31");
+  await page.getByRole("button", { name: "Calendari", exact: true }).click();
+  await page.getByLabel("Mes", { exact: true }).fill("2026-09");
+  const unavailable = page.getByRole("button", { name: "Exporta el filtre actual", exact: true });
+  await expect(unavailable).toBeDisabled();
+  await expect(page.getByText(/les dates seleccionades no coincideixen/)).toBeVisible();
+  const all = page.locator(".export-menu").filter({ hasText: "Exporta-ho tot" });
+  await all.locator("summary").click();
+  await expect(all.getByRole("link", { name: "JSON", exact: true })).toHaveAttribute("href", "/api/export?format=json");
+  await all.locator("summary").click();
+
+  const filtered = page.locator(".export-menu").filter({ hasText: "Exporta el filtre actual" });
+  const jsonExport = filtered.getByRole("link", { name: "JSON", exact: true });
+  await page.getByLabel("Mes", { exact: true }).fill("2026-10");
+  await filtered.locator("summary").click();
+  await expect(jsonExport).toHaveAttribute("href", /start=2026-10-01&end=2026-10-31.*format=json/);
+  await page.getByRole("button", { name: /15 d’octubre.*sessions/ }).click();
+  await expect(jsonExport).toHaveAttribute("href", /day=2026-10-15.*format=json/);
+  await page.getByRole("button", { name: "Cronològic", exact: true }).click();
+  await page.getByLabel("Des de", { exact: true }).fill("2026-11-01");
+  await expect(unavailable).toBeDisabled();
+
+  await page.route("**/api/statistics", (route) => route.fulfill({
+    status: 503, json: { detail: "Error fictici" },
+  }));
+  await page.goto("/#/");
+  await expect(page.getByRole("alert")).toContainText("No s’han pogut carregar les estadístiques.");
+  await expect(page.locator(".session-card")).toBeVisible();
+});
+
 test("flux complet: perfil, imports, historial, correccions, pes i exportacions", async ({
   page,
 }) => {

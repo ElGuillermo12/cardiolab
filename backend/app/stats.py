@@ -71,6 +71,7 @@ def statistics(docs, weights, start, end, today=None):
                     "duration_s": s["end_s"] - s["start_s"],
                     "session_id": d["id"],
                     "date": d["local_date"],
+                    "modality": d.get("modality", "treadmill"),
                 }
             )
     groups = []
@@ -80,6 +81,7 @@ def statistics(docs, weights, start, end, today=None):
                 g
                 for g in groups
                 if g["activity"] == block["activity"]
+                and g["modality"] == block["modality"]
                 and abs(g["speed_kmh"] - block["speed_kmh"]) <= 0.3
                 and abs(g["incline_pct"] - block["incline_pct"]) <= 0.5
                 and abs(g["duration_s"] - block["duration_s"])
@@ -90,20 +92,29 @@ def statistics(docs, weights, start, end, today=None):
         if group is None:
             group = {
                 k: block[k]
-                for k in ["activity", "speed_kmh", "incline_pct", "duration_s"]
+                for k in [
+                    "activity",
+                    "modality",
+                    "speed_kmh",
+                    "incline_pct",
+                    "duration_s",
+                ]
             }
             group["blocks"] = []
             groups.append(group)
         group["blocks"].append(block)
+    comparable = []
     for g in groups:
+        if len({block["session_id"] for block in g["blocks"]}) < 2:
+            continue
         g["count"] = len(g["blocks"])
         g["hr_avg_bpm"] = sum(
             b["hr_avg_bpm"] * b["duration_s"] for b in g["blocks"]
         ) / sum(b["duration_s"] for b in g["blocks"])
-    w = sorted(
-        [w for w in weights if start.isoformat() <= w["date"] <= end.isoformat()],
-        key=lambda w: (w["date"], w["id"]),
-    )
+        comparable.append(g)
+    # L’API ja proporciona els pesatges ordenats per data i ordre de registre.
+    first_day, last_day = start.isoformat(), end.isoformat()
+    w = [w for w in weights if first_day <= w["date"] <= last_day]
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
@@ -120,7 +131,7 @@ def statistics(docs, weights, start, end, today=None):
             "prior": prior,
             "differences": differences,
         },
-        "heart_groups": groups,
+        "heart_groups": comparable,
         "heart_descriptive": [
             {
                 "id": d["id"],

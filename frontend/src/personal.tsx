@@ -8,6 +8,7 @@ import {
   labels,
   metrics,
   formatMetric,
+  formatMetricValue,
   formatDuration,
   today,
   type Entry,
@@ -426,7 +427,7 @@ export function Statistics({ refresh }: { refresh: () => void }) {
                     <h3>{label}</h3>
                     <strong>
                       {k === "duration_s"
-                        ? formatDuration(diff.absolute)
+                        ? formatDuration(diff.absolute, true)
                         : `${fmt(diff.absolute == null ? null : diff.absolute / Number(divisor))} ${unit}`}
                     </strong>
                     <p className="muted">
@@ -490,25 +491,17 @@ export function Statistics({ refresh }: { refresh: () => void }) {
           <section className="panel detail-panel">
             <h2>Resposta cardíaca a càrregues comparables</h2>
             <p className="muted">
-              Mateixa activitat; velocitat ±0,3 km/h, pendent ±0,5 punts i
-              durada ±10 % (mínim 15 s), respecte del primer bloc del grup. La
-              FC del grup es pondera per durada.
+              Mateixa activitat i modalitat, velocitat ±0,3 km/h, pendent ±0,5
+              punts i durada ±10 % (mínim 15 s), respecte del primer bloc del
+              grup. La FC del grup es pondera per durada.
             </p>
-            {s.heart_groups.filter(
-              (g: any) =>
-                g.count > 1 &&
-                new Set(g.blocks.map((b: any) => b.session_id)).size > 1,
-            ).length ? (
+            {s.heart_groups.length ? (
               s.heart_groups
-                .filter(
-                  (g: any) =>
-                    g.count > 1 &&
-                    new Set(g.blocks.map((b: any) => b.session_id)).size > 1,
-                )
                 .map((g: any, i: number) => (
                   <div className="heart-group" key={i}>
                     <h3>
-                      {labels[g.activity]} · {fmt(g.speed_kmh)} km/h ·{" "}
+                      {labels[g.modality]} · {labels[g.activity]} ·{" "}
+                      {fmt(g.speed_kmh)} km/h ·{" "}
                       {fmt(g.incline_pct)} % · {fmt(g.duration_s / 60)} min
                     </h3>
                     <p>
@@ -612,24 +605,16 @@ export function Statistics({ refresh }: { refresh: () => void }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {Object.entries(metrics).map(([k, [label, unit]]) => {
-                        const av = a.document.resultado.metrics[k]?.value,
-                          bv = b.document.resultado.metrics[k]?.value;
-                        return (
-                          <tr key={k}>
-                            <th>{label}</th>
-                            <td>{formatMetric(a.document, k)}</td>
-                            <td>{formatMetric(b.document, k)}</td>
-                            <td>
-                              {comparison?.[k]?.difference == null
-                                ? "No registrat"
-                                : k === "duration_s"
-                                  ? formatDuration(Math.abs(comparison[k].difference))
-                                  : `${fmt(comparison[k].difference)} ${unit}`}
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      {Object.entries(metrics).map(([k, [label]]) => (
+                        <tr key={k}>
+                          <th>{label}</th>
+                          <td>{formatMetric(a.document, k)}</td>
+                          <td>{formatMetric(b.document, k)}</td>
+                          <td>
+                            {formatMetricValue(k, comparison?.[k]?.difference, true)}
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>

@@ -26,7 +26,8 @@ import {
   today,
   type Entry,
   type Doc,
-  type Target,
+  type PlannedSegment,
+  type Segment,
 } from "./data";
 import {
   useLoad,
@@ -124,7 +125,7 @@ export function WeightForm({
 export function Home({ user, refresh }: { user: any; refresh: () => void }) {
   const [weigh, setWeigh] = useState(false);
   const { data: entries, error } = useLoad<Entry[]>("/workouts");
-  const { data: stats } = useLoad<any>("/statistics");
+  const { data: stats, error: statsError } = useLoad<any>("/statistics");
   const last = entries?.[0];
   const evolution = stats?.evolution || [];
   return (
@@ -141,6 +142,9 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
         }
       />
       <ErrorBox text={error} />
+      <ErrorBox
+        text={statsError && `No s’han pogut carregar les estadístiques. ${statsError}`}
+      />
       <div className="dashboard-stats">
         <Stat
           label="Sessions dels últims 90 dies"
@@ -359,6 +363,15 @@ export function History() {
       exportParams.set("end", end && end < mEnd ? end : mEnd);
     }
   }
+  const exportStart = exportParams.get("start"),
+    exportEnd = exportParams.get("end"),
+    exportDay = exportParams.get("day");
+  const exportUnavailable = Boolean(
+    (exportStart && exportEnd && exportStart > exportEnd) ||
+    (exportDay &&
+      ((exportStart && exportDay < exportStart) ||
+        (exportEnd && exportDay > exportEnd))),
+  );
   const year = Number(month.slice(0, 4)),
     m = Number(month.slice(5));
   const offset = (new Date(year, m - 1, 1).getDay() + 6) % 7,
@@ -407,9 +420,15 @@ export function History() {
             <ExportMenu
               url={"/export?" + exportParams}
               label="Exporta el filtre actual"
+              disabledBy={exportUnavailable ? "empty-export-range" : undefined}
             />
           </div>
         </div>
+        {exportUnavailable && (
+          <p id="empty-export-range" className="small muted">
+            No es pot exportar el filtre actual perquè les dates seleccionades no coincideixen.
+          </p>
+        )}
         <PeriodFilters
           start={start}
           end={end}
@@ -610,6 +629,24 @@ export function Detail({ identifier }: { identifier: string }) {
   const points = samples.flatMap((s) =>
     s.gap_before ? [{ ...s, value: null }, s] : [s],
   );
+  const plannedSegments = d.plan?.segments ?? [];
+  const plannedIds = new Set(plannedSegments.map((segment) => segment.id));
+  const segmentRows: {
+    planned: PlannedSegment | null;
+    actual: Segment | null;
+  }[] = [];
+  for (const planned of plannedSegments) {
+    const linked = d.resultado.segments.filter(
+      (segment) => segment.planned_id === planned.id,
+    );
+    if (!linked.length) segmentRows.push({ planned, actual: null });
+    for (const actual of linked) segmentRows.push({ planned, actual });
+  }
+  for (const actual of d.resultado.segments) {
+    if (!actual.planned_id || !plannedIds.has(actual.planned_id)) {
+      segmentRows.push({ planned: null, actual });
+    }
+  }
   return (
     <>
       <a href="#/workouts" className="back-link">
@@ -659,49 +696,14 @@ export function Detail({ identifier }: { identifier: string }) {
         <TextRow label="Descripció" value={d.plan?.description} />
         <TextRow label="Indicacions" value={d.plan?.instructions} />
         <TextRow label="Resum de canvis" value={d.resultado.changes} />
-        <h3>Trams previstos</h3>
-        {d.plan?.segments.length ? (
+        <h3>Trams previstos i realitzats</h3>
+        {segmentRows.length ? (
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Tram</th>
-                  <th>Activitat</th>
-                  <th>Indicacions</th>
-                  <th>Objectius</th>
-                </tr>
-              </thead>
-              <tbody>
-                {d.plan.segments.map((s) => (
-                  <tr key={s.id}>
-                    <td>{s.id}</td>
-                    <td>{labels[s.activity]}</td>
-                    <td>{s.description || "No registrat"}</td>
-                    <td>
-                      {Object.entries(s.targets)
-                        .filter(([, t]) => t)
-                        .map(([k, t]) => (
-                          <p key={k}>
-                            {metrics[k][0]}: {formatTarget(k, t as Target)}
-                          </p>
-                        ))}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="muted">No registrat</p>
-        )}
-        <h3>Trams realitzats</h3>
-        {d.resultado.segments.length ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Tram / previst</th>
-                  <th>Activitat</th>
+                  <th>Tram previst i objectius</th>
+                  <th>Tram realitzat</th>
                   <th>Inici–final (min)</th>
                   <th>Velocitat (km/h)</th>
                   <th>Pendent (%)</th>
@@ -710,22 +712,36 @@ export function Detail({ identifier }: { identifier: string }) {
                 </tr>
               </thead>
               <tbody>
-                {d.resultado.segments.map((s) => (
-                  <tr key={s.id}>
+                {segmentRows.map(({ planned, actual }) => (
+                  <tr key={actual ? `realitzat-${actual.id}` : `previst-${planned?.id}`}>
                     <td>
-                      {s.id} / {s.planned_id || "No registrat"}
+                      {planned ? (
+                        <>
+                          <strong>{planned.id} · {labels[planned.activity]}</strong>
+                          {planned.description && <p>{planned.description}</p>}
+                          {Object.entries(planned.targets).map(([key, target]) =>
+                            target && (
+                              <p key={key}>{metrics[key][0]}: {formatTarget(key, target)}</p>
+                            ),
+                          )}
+                        </>
+                      ) : "No registrat"}
                     </td>
-                    <td>{labels[s.activity]}</td>
-                    <td>
-                      {fmt(s.start_s / 60)}–{fmt(s.end_s / 60)}
-                    </td>
-                    <td>{fmt(s.speed_kmh)}</td>
-                    <td>{fmt(s.incline_pct)}</td>
-                    <td>{fmt(s.hr_avg_bpm)}</td>
-                    <td>
-                      {labels[s.source]}
-                      {s.evidence && ` · ${s.evidence}`}
-                    </td>
+                    {actual ? (
+                      <>
+                        <td>{actual.id} · {labels[actual.activity]}</td>
+                        <td>{fmt(actual.start_s / 60)}–{fmt(actual.end_s / 60)}</td>
+                        <td>{fmt(actual.speed_kmh)}</td>
+                        <td>{fmt(actual.incline_pct)}</td>
+                        <td>{fmt(actual.hr_avg_bpm)}</td>
+                        <td>
+                          {labels[actual.source]}
+                          {actual.evidence && ` · ${actual.evidence}`}
+                        </td>
+                      </>
+                    ) : (
+                      <td colSpan={6}>No registrat</td>
+                    )}
                   </tr>
                 ))}
               </tbody>
