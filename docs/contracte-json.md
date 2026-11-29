@@ -1,0 +1,108 @@
+# Contracte JSON de CardioLab · v1
+
+Tots els exemples són ficticis. Les claus i els identificadors són tècnics i estables; els textos introduïts es conserven literalment. La interfície, les validacions i les exportacions tabulars són en català.
+
+El fitxer `examples/sessio-completa.json` inclou pla, objectius, trams vinculats, mètriques amb fonts alternatives, mostres amb un buit conegut, recuperació i valoració. `examples/sessio-parcial.json` demostra un resum vàlid sense pla ni trams. L’esquema JSON Schema generat és a `docs/schema-v1.json` i també s’inclou en l’OpenAPI privat.
+
+## Sobre de sessió
+
+- `schema_version`: enter `1`.
+- `id`: identificador estable (1–80 caràcters ASCII alfanumèrics, guió o guió baix). Genera un UUID per a cada sessió nova i reutilitza’l per corregir-la.
+- `local_date`: data real de l’entrenament, `AAAA-MM-DD`. Obligatòria en una alta, no futura. No és la data del missatge.
+- `local_time`: opcional, `HH:MM` o `HH:MM:SS`. No s’inventa una hora quan només es coneix el dia.
+- `occurred_at`: instant amb desplaçament UTC, només si es coneix. `timezone` és aleshores obligatori (p. ex. `Europe/Madrid`). El backend comprova que correspon a la data/hora local, inclosos els canvis d’hora, i el normalitza a UTC.
+- `date_source`: procedència de la data, inclosa una referència inequívoca del xat.
+- `garmin_id`: ID extern opcional i únic. Si ja existeix, la previsualització identifica la sessió canònica a corregir.
+- `modality`: `treadmill` per defecte, o `outdoor` quan hi ha evidència. Ambdues compten a l’historial.
+- `status`: `completed`, `partial` o `interrupted`.
+- `plan`: objecte o `null` (pla desconegut).
+- `resultado`: objecte; admet un resum parcial sense cap mètrica obligatòria.
+
+## Pla i objectius
+
+`plan` té `objective`, `description`, `instructions`, `targets` i `segments`. Els tres textos són opcionals. `targets` indexa objectius per clau de mètrica:
+
+```json
+{
+  "duration_s": {"kind": "max", "value": 1800, "rule": "at_most"},
+  "hr_avg_bpm": {"kind": "range", "min": 120, "max": 150, "rule": "match"}
+}
+```
+
+- `kind=exact`: valor concret. Diferència = resultat − valor. `rule` determina si s’espera coincidència (`match`), almenys aquell valor (`at_least`), com a màxim (`at_most`) o només una comparació descriptiva (`neutral`).
+- `kind=min` / `max`: límit inferior / superior. El límit preval sobre una regla genèrica; `neutral` desactiva la valoració.
+- `kind=range`: `min` i `max` obligatoris, ordenats; `value` absent o nul. Diferència zero dins del rang; fora, desviació respecte del límit rebasat. Només és favorable dins del rang, llevat de `neutral`.
+- Un resultat desconegut sempre té diferència desconeguda i cap judici favorable/desfavorable.
+
+Els trams previstos tenen `id`, `activity` (`walk`, `run`, `rest`, `unknown`), `description` i `targets`. Els ID són únics dins de la sessió. No es converteixen automàticament en trams realitzats.
+
+## Resultat i fonts
+
+`resultado.metrics` indexa mesures per clau. Cada valor és `null` o un objecte:
+
+```json
+{
+  "value": 2820,
+  "source": "garmin",
+  "kind": "estimated",
+  "file": "resum-garmin.png",
+  "alternatives": [{"value": 2833, "source": "treadmill", "kind": "observed", "file": "resum-cinta.png"}]
+}
+```
+
+`source`: `garmin`, `treadmill`, `user`, `calculated`, `unknown`. `kind`: `observed`, `estimated`, `calculated`. `file` és el nom del fitxer d’evidència, no una ruta del servidor. Les alternatives preserven les discrepàncies. Es tria per defecte Garmin → cinta → usuari → càlcul → desconegut. Per a `incline_max_pct`, cinta té prioritat sobre Garmin. Entre fonts iguals, es manté el primer valor. Per corregir una font equivocada, modifica o elimina també l’alternativa corresponent: el normalitzador torna a aplicar la prioritat.
+
+Zero és un valor. `null` significa desconegut. No es calculen desnivell ni trams a partir del pendent màxim o de la FC. No s’estima automàticament cap mètrica absent.
+
+| Clau | Unitat | Rang admès |
+|---|---|---|
+| duration_s | segons | 0–86400 |
+| distance_m | metres | 0–500000 |
+| calories_kcal | kcal estimades | 0–20000 |
+| hr_avg_bpm, hr_max_bpm | bpm | 20–260 |
+| speed_avg_kmh, speed_max_kmh | km/h | 0–60 |
+| pace_avg_s_km, pace_best_s_km | segons/km | 0–7200 |
+| incline_max_pct | % cinta | −30–50 |
+| elevation_gain_m | m proporcionats per la font | 0–20000 |
+| cadence_spm | passos/min | 0–300 |
+| stride_m | metres | 0–5 |
+| vertical_oscillation_cm | cm | 0–30 |
+| ground_contact_ms | ms | 0–2000 |
+| vertical_ratio_pct | % | 0–50 |
+| aerobic_effect, anaerobic_effect | índex Garmin | 0–5 |
+| recovery_s | segons estimats | 0–604800 |
+
+Les mitjanes de FC i velocitat no poden superar el màxim corresponent.
+
+`resultado.segments`: llista opcional amb `id`, `planned_id` opcional, `start_s`, `end_s`, `activity`, `source`, `evidence`, `speed_kmh`, `incline_pct`, `hr_avg_bpm`. Els temps són segons des de l’inici. Els trams han d’estar ordenats, sense superposicions i dins de la durada coneguda. Un tipus conegut necessita una font o evidència explícita. `planned_id` només s’accepta si el tram previst existeix. Un buit és desconegut, no una pausa inferida.
+
+`resultado.samples`: objecte per clau de mètrica amb mostres `{time_s, value, source, gap_before}`. Valors nuls i `gap_before=true` trenquen les corbes; no es connecten els buits coneguts. El temps és estrictament creixent i no supera la durada. Límit: 20.000 mostres per sèrie; JSON màxim 4 MiB. `hr_avg_bpm` s’utilitza com a clau de la sèrie de FC (el valor de cada mostra és la FC instantània, no una mitjana calculada per l’app).
+
+`resultado.recovery`: llista de mesures `{protocol, after_s, drop_bpm, hr_bpm, source}`. Protocol i temps són obligatoris. No es comparen protocols diferents com si fossin equivalents.
+
+`changes`, `observations` i `assessment` són independents de les mesures. `assessment` té `text` i `status` (`favorable`, `mixed`, `unfavorable`, `neutral`). CardioLab no inventa una valoració ni prescriu la sessió següent.
+
+## Previsualització, confirmació i correccions
+
+`POST /api/workouts/preview`, multipart: `document` (text JSON), `files` repetit, `imported=true` per conservar el JSON original, `removed` (array JSON d’ID d’adjunts per suprimir). Valida el conjunt sense persistir-lo. Retorna les dades normalitzades, avisos de possibles duplicats, diferències abans/després i `revision`.
+
+`POST /api/workouts` rep els mateixos camps, més `expected_revision` retornada i un `request_id` únic de l’operació. Tots els canvis de BD i metadades dels fitxers es confirmen en una transacció. Una revisió antiga retorna 409. Repetir exactament una confirmació amb el mateix `request_id` retorna el rebut desat; reutilitzar-lo amb altres dades retorna 409. Reimportar el mateix ID no crea una segona sessió. Coincidències de data/durada només generen avisos, no fusions.
+
+Una correcció és una fusió recursiva:
+
+- Camp omès: conserva el valor anterior.
+- `null`: esborra expressament un valor nullable (p. ex. `plan`, una mètrica, un text o la valoració).
+- Arrays: substitució completa; `[]` els buida.
+- Diccionaris: fusió per clau. Per esborrar totes les mostres, envia cada sèrie existent com a `[]`; `{}` no elimina les claus anteriors.
+- Camps obligatoris (`id`, `local_date`, `resultado`) no admeten `null`.
+- Suprimir un adjunt requereix el seu ID a `removed`. No suprimeix altres adjunts; eliminar la sessió suprimeix tots els vincles i rebuts.
+
+Fitxers: PNG, JPEG, WebP verificats amb descodificació, i CSV UTF-8. Fins a 12 adjunts nous, 10 MiB cadascun i 40 MiB totals. El JSON original també compta en el total. Les captures i els CSV no s’extreuen. Els blobs es desen per SHA-256 en un volum privat abans de confirmar la BD: un error pot deixar un blob orfe, però cap sessió incompleta ni fitxer públic. `gc-files`, amb backend aturat, elimina els orfes. La mateixa parella contingut/nom es deduplica dins de la sessió.
+
+## Exportació
+
+JSON individual: el document normalitzat, importable directament. JSON múltiple: `{ "schema_version": 1, "sessions": [ ... ] }`; importa individualment cada element de `sessions`. L’importador rebutja el sobre múltiple amb un missatge en català. Es conserven el pla, les mesures, alternatives, trams vinculats, mostres, protocols, textos i noms de fitxer d’origen. Els binaris no s’inclouen: es descarreguen des del detall; per restaurar tots els vincles i fitxers cal una còpia de BD + volum d’adjunts.
+
+CSV: UTF-8 amb BOM, delimitador `;`, una fila per sessió, decimals amb punt per facilitar l’anàlisi. Capçaleres en català. Inclou ID, data local, estat, objectiu i indicacions, valoració i estat; per a cada mètrica, valor en la unitat del contracte, font efectiva, objectiu i diferència; minuts confirmats caminant/corrent, trot continu i cobertura completa. Els camps desconeguts queden buits. Els textos que poden activar fórmules de fulls de càlcul porten un apòstrof protector. CSV no inclou alternatives, mostres ni el detall complet de trams: utilitza JSON per conservar-los.
+
+L’exportació del filtre ignora la paginació (v1 retorna tot el conjunt) i correspon al dia seleccionat o al mes visible del calendari, intersectat amb el rang de dates. Tots els endpoints, exports, documentació i fitxers requereixen autenticació.

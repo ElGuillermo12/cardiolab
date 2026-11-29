@@ -1,0 +1,767 @@
+{
+  "$defs": {
+    "Assessment": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 8000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "status": {
+          "default": "neutral",
+          "enum": [
+            "favorable",
+            "mixed",
+            "unfavorable",
+            "neutral"
+          ],
+          "title": "Status",
+          "type": "string"
+        }
+      },
+      "title": "Assessment",
+      "type": "object"
+    },
+    "Metric": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "source": {
+          "default": "unknown",
+          "enum": [
+            "garmin",
+            "treadmill",
+            "user",
+            "calculated",
+            "unknown"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "kind": {
+          "default": "observed",
+          "enum": [
+            "observed",
+            "estimated",
+            "calculated"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        },
+        "alternatives": {
+          "items": {
+            "$ref": "#/$defs/Reading"
+          },
+          "maxItems": 20,
+          "title": "Alternatives",
+          "type": "array"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Metric",
+      "type": "object"
+    },
+    "Plan": {
+      "additionalProperties": false,
+      "properties": {
+        "objective": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Objective"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 8000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "instructions": {
+          "anyOf": [
+            {
+              "maxLength": 8000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Instructions"
+        },
+        "targets": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Target"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Targets",
+          "type": "object"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/PlannedSegment"
+          },
+          "maxItems": 500,
+          "title": "Segments",
+          "type": "array"
+        }
+      },
+      "title": "Plan",
+      "type": "object"
+    },
+    "PlannedSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "activity": {
+          "default": "unknown",
+          "enum": [
+            "walk",
+            "run",
+            "rest",
+            "unknown"
+          ],
+          "title": "Activity",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "targets": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Target"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Targets",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "PlannedSegment",
+      "type": "object"
+    },
+    "Reading": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "source": {
+          "default": "unknown",
+          "enum": [
+            "garmin",
+            "treadmill",
+            "user",
+            "calculated",
+            "unknown"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "kind": {
+          "default": "observed",
+          "enum": [
+            "observed",
+            "estimated",
+            "calculated"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "maxLength": 255,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "Reading",
+      "type": "object"
+    },
+    "Recovery": {
+      "additionalProperties": false,
+      "properties": {
+        "protocol": {
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "Protocol",
+          "type": "string"
+        },
+        "after_s": {
+          "exclusiveMinimum": 0,
+          "maximum": 3600,
+          "title": "After S",
+          "type": "number"
+        },
+        "drop_bpm": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": -100,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Drop Bpm"
+        },
+        "hr_bpm": {
+          "anyOf": [
+            {
+              "maximum": 260,
+              "minimum": 20,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hr Bpm"
+        },
+        "source": {
+          "default": "unknown",
+          "enum": [
+            "garmin",
+            "treadmill",
+            "user",
+            "calculated",
+            "unknown"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "protocol",
+        "after_s"
+      ],
+      "title": "Recovery",
+      "type": "object"
+    },
+    "Result": {
+      "additionalProperties": false,
+      "properties": {
+        "metrics": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Metric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Metrics",
+          "type": "object"
+        },
+        "segments": {
+          "items": {
+            "$ref": "#/$defs/Segment"
+          },
+          "maxItems": 500,
+          "title": "Segments",
+          "type": "array"
+        },
+        "samples": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/Sample"
+            },
+            "type": "array"
+          },
+          "title": "Samples",
+          "type": "object"
+        },
+        "recovery": {
+          "items": {
+            "$ref": "#/$defs/Recovery"
+          },
+          "maxItems": 20,
+          "title": "Recovery",
+          "type": "array"
+        },
+        "changes": {
+          "anyOf": [
+            {
+              "maxLength": 8000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Changes"
+        },
+        "observations": {
+          "anyOf": [
+            {
+              "maxLength": 16000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Observations"
+        },
+        "assessment": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Assessment"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "Result",
+      "type": "object"
+    },
+    "Sample": {
+      "additionalProperties": false,
+      "properties": {
+        "time_s": {
+          "maximum": 86400,
+          "minimum": 0,
+          "title": "Time S",
+          "type": "number"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "source": {
+          "default": "unknown",
+          "enum": [
+            "garmin",
+            "treadmill",
+            "user",
+            "calculated",
+            "unknown"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "gap_before": {
+          "default": false,
+          "title": "Gap Before",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "time_s"
+      ],
+      "title": "Sample",
+      "type": "object"
+    },
+    "Segment": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "planned_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Planned Id"
+        },
+        "start_s": {
+          "maximum": 86400,
+          "minimum": 0,
+          "title": "Start S",
+          "type": "number"
+        },
+        "end_s": {
+          "exclusiveMinimum": 0,
+          "maximum": 86400,
+          "title": "End S",
+          "type": "number"
+        },
+        "activity": {
+          "default": "unknown",
+          "enum": [
+            "walk",
+            "run",
+            "rest",
+            "unknown"
+          ],
+          "title": "Activity",
+          "type": "string"
+        },
+        "source": {
+          "default": "unknown",
+          "enum": [
+            "garmin",
+            "treadmill",
+            "user",
+            "calculated",
+            "unknown"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "evidence": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Evidence"
+        },
+        "speed_kmh": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Speed Kmh"
+        },
+        "incline_pct": {
+          "anyOf": [
+            {
+              "maximum": 50,
+              "minimum": -30,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Incline Pct"
+        },
+        "hr_avg_bpm": {
+          "anyOf": [
+            {
+              "maximum": 260,
+              "minimum": 20,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hr Avg Bpm"
+        }
+      },
+      "required": [
+        "id",
+        "start_s",
+        "end_s"
+      ],
+      "title": "Segment",
+      "type": "object"
+    },
+    "Target": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "exact",
+            "range",
+            "min",
+            "max"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "min": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min"
+        },
+        "max": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max"
+        },
+        "rule": {
+          "default": "match",
+          "enum": [
+            "match",
+            "at_least",
+            "at_most",
+            "neutral"
+          ],
+          "title": "Rule",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "Target",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1,
+      "default": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "id": {
+      "pattern": "^[A-Za-z0-9_-]{1,80}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "local_date": {
+      "format": "date",
+      "title": "Local Date",
+      "type": "string"
+    },
+    "local_time": {
+      "anyOf": [
+        {
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Local Time"
+    },
+    "occurred_at": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Occurred At"
+    },
+    "timezone": {
+      "anyOf": [
+        {
+          "maxLength": 80,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Timezone"
+    },
+    "date_source": {
+      "anyOf": [
+        {
+          "maxLength": 500,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Date Source"
+    },
+    "garmin_id": {
+      "anyOf": [
+        {
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Garmin Id"
+    },
+    "modality": {
+      "default": "treadmill",
+      "enum": [
+        "treadmill",
+        "outdoor"
+      ],
+      "title": "Modality",
+      "type": "string"
+    },
+    "status": {
+      "default": "completed",
+      "enum": [
+        "completed",
+        "partial",
+        "interrupted"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "plan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Plan"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "resultado": {
+      "$ref": "#/$defs/Result"
+    }
+  },
+  "required": [
+    "id",
+    "local_date"
+  ],
+  "title": "Workout",
+  "type": "object"
+}

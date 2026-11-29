@@ -1,0 +1,363 @@
+{
+  "schema_version": 1,
+  "id": "ficticia-completa-20261124",
+  "local_date": "2026-11-24",
+  "local_time": "18:00",
+  "occurred_at": "2026-11-24T17:00:00Z",
+  "timezone": "Europe/Madrid",
+  "date_source": "Data fictícia per a proves",
+  "garmin_id": "synthetic-garmin-001",
+  "modality": "treadmill",
+  "status": "completed",
+  "plan": {
+    "objective": "Alternar caminada i trot suau",
+    "description": "Sessió fictícia de 30 minuts per comprovar el registre i les comparacions.",
+    "instructions": "Mantén els trams previstos si són còmodes. Registra qualsevol canvi.",
+    "targets": {
+      "duration_s": {
+        "kind": "max",
+        "value": 1800,
+        "rule": "at_most"
+      },
+      "hr_avg_bpm": {
+        "kind": "range",
+        "min": 120,
+        "max": 150,
+        "rule": "match"
+      },
+      "distance_m": {
+        "kind": "exact",
+        "value": 2800,
+        "rule": "neutral"
+      }
+    },
+    "segments": [
+      {
+        "id": "p1",
+        "activity": "walk",
+        "description": "Caminada inicial",
+        "targets": {
+          "duration_s": {
+            "kind": "exact",
+            "value": 600
+          }
+        }
+      },
+      {
+        "id": "p2",
+        "activity": "run",
+        "description": "Trot continu",
+        "targets": {
+          "duration_s": {
+            "kind": "max",
+            "value": 600
+          }
+        }
+      },
+      {
+        "id": "p3",
+        "activity": "walk",
+        "description": "Caminada final",
+        "targets": {
+          "duration_s": {
+            "kind": "exact",
+            "value": 600
+          }
+        }
+      }
+    ]
+  },
+  "resultado": {
+    "metrics": {
+      "duration_s": {
+        "value": 1800,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "distance_m": {
+        "value": 2820,
+        "source": "garmin",
+        "kind": "estimated",
+        "file": "resum-garmin.png",
+        "alternatives": [
+          {
+            "value": 2833,
+            "source": "treadmill",
+            "kind": "observed",
+            "file": "resum-cinta.png"
+          }
+        ]
+      },
+      "calories_kcal": {
+        "value": 215,
+        "source": "garmin",
+        "kind": "estimated",
+        "file": "resum-garmin.png"
+      },
+      "hr_avg_bpm": {
+        "value": 132,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "hr_max_bpm": {
+        "value": 153,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "speed_avg_kmh": {
+        "value": 5.64,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "speed_max_kmh": {
+        "value": 7,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "pace_avg_s_km": {
+        "value": 638.3,
+        "source": "garmin",
+        "kind": "estimated",
+        "file": "resum-garmin.png"
+      },
+      "pace_best_s_km": {
+        "value": 514.3,
+        "source": "garmin",
+        "kind": "estimated",
+        "file": "resum-garmin.png"
+      },
+      "incline_max_pct": {
+        "value": 1,
+        "source": "treadmill",
+        "kind": "observed",
+        "file": "resum-cinta.png"
+      },
+      "elevation_gain_m": {
+        "value": 0,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "cadence_spm": {
+        "value": 135,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "stride_m": {
+        "value": 0.7,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "vertical_oscillation_cm": {
+        "value": 7.8,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "ground_contact_ms": {
+        "value": 310,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "vertical_ratio_pct": {
+        "value": 9.4,
+        "source": "garmin",
+        "kind": "observed",
+        "file": "resum-garmin.png"
+      },
+      "aerobic_effect": {
+        "value": 2.1,
+        "source": "garmin",
+        "kind": "estimated",
+        "file": "resum-garmin.png"
+      },
+      "anaerobic_effect": {
+        "value": 0.2,
+        "source": "garmin",
+        "kind": "estimated",
+        "file": "resum-garmin.png"
+      },
+      "recovery_s": {
+        "value": 21600,
+        "source": "garmin",
+        "kind": "estimated",
+        "file": "resum-garmin.png"
+      }
+    },
+    "segments": [
+      {
+        "id": "r1",
+        "planned_id": "p1",
+        "start_s": 0,
+        "end_s": 600,
+        "activity": "walk",
+        "source": "user",
+        "evidence": "Confirmació fictícia de la distribució dels trams",
+        "speed_kmh": 5,
+        "incline_pct": 1,
+        "hr_avg_bpm": 117
+      },
+      {
+        "id": "r2",
+        "planned_id": "p2",
+        "start_s": 600,
+        "end_s": 900,
+        "activity": "run",
+        "source": "user",
+        "evidence": "Confirmació fictícia",
+        "speed_kmh": 7,
+        "incline_pct": 0,
+        "hr_avg_bpm": 142
+      },
+      {
+        "id": "r3",
+        "planned_id": "p2",
+        "start_s": 900,
+        "end_s": 1200,
+        "activity": "run",
+        "source": "user",
+        "evidence": "Confirmació fictícia",
+        "speed_kmh": 7,
+        "incline_pct": 0,
+        "hr_avg_bpm": 146
+      },
+      {
+        "id": "r4",
+        "planned_id": "p3",
+        "start_s": 1200,
+        "end_s": 1800,
+        "activity": "walk",
+        "source": "user",
+        "evidence": "Confirmació fictícia",
+        "speed_kmh": 5,
+        "incline_pct": 0,
+        "hr_avg_bpm": 125
+      }
+    ],
+    "samples": {
+      "hr_avg_bpm": [
+        {
+          "time_s": 0,
+          "value": 89,
+          "source": "garmin",
+          "gap_before": false
+        },
+        {
+          "time_s": 180,
+          "value": 110,
+          "source": "garmin",
+          "gap_before": false
+        },
+        {
+          "time_s": 360,
+          "value": 118,
+          "source": "garmin",
+          "gap_before": false
+        },
+        {
+          "time_s": 540,
+          "value": 124,
+          "source": "garmin",
+          "gap_before": false
+        },
+        {
+          "time_s": 720,
+          "value": 139,
+          "source": "garmin",
+          "gap_before": false
+        },
+        {
+          "time_s": 900,
+          "value": 145,
+          "source": "garmin",
+          "gap_before": false
+        },
+        {
+          "time_s": 1080,
+          "value": 146,
+          "source": "garmin",
+          "gap_before": true
+        },
+        {
+          "time_s": 1200,
+          "value": 148,
+          "source": "garmin",
+          "gap_before": false
+        },
+        {
+          "time_s": 1380,
+          "value": 132,
+          "source": "garmin",
+          "gap_before": false
+        },
+        {
+          "time_s": 1560,
+          "value": 121,
+          "source": "garmin",
+          "gap_before": false
+        },
+        {
+          "time_s": 1800,
+          "value": 112,
+          "source": "garmin",
+          "gap_before": false
+        }
+      ],
+      "speed_avg_kmh": [
+        {
+          "time_s": 0,
+          "value": 5,
+          "source": "treadmill"
+        },
+        {
+          "time_s": 599,
+          "value": 5,
+          "source": "treadmill"
+        },
+        {
+          "time_s": 600,
+          "value": 7,
+          "source": "treadmill"
+        },
+        {
+          "time_s": 1199,
+          "value": 7,
+          "source": "treadmill"
+        },
+        {
+          "time_s": 1200,
+          "value": 5,
+          "source": "treadmill"
+        },
+        {
+          "time_s": 1800,
+          "value": 5,
+          "source": "treadmill"
+        }
+      ]
+    },
+    "recovery": [
+      {
+        "protocol": "Recuperació caminant després del tram final (exemple fictici)",
+        "after_s": 60,
+        "drop_bpm": 15,
+        "hr_bpm": 97,
+        "source": "garmin"
+      }
+    ],
+    "changes": "Sense canvis en aquest exemple fictici.",
+    "observations": "Dades completament sintètiques. No representen cap entrenament real.",
+    "assessment": {
+      "text": "El resultat de l’exemple és dins del temps previst i del rang de FC.",
+      "status": "favorable"
+    }
+  }
+}

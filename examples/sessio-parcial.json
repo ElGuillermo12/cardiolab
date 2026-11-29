@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "ficticia-resum-20261120",
+  "local_date": "2026-11-20",
+  "date_source": "Exemple fictici de registre manual",
+  "resultado": {
+    "metrics": {
+      "duration_s": {
+        "value": 1500,
+        "source": "user"
+      },
+      "distance_m": {
+        "value": 2100,
+        "source": "treadmill",
+        "file": "resum-cinta.png"
+      }
+    },
+    "observations": "Exemple sintètic: no hi ha trams ni mostres temporals confirmats."
+  }
+}
