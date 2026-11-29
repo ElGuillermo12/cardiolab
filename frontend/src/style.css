@@ -829,6 +829,22 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
 .detail-panel > details {
   margin: 0.6rem 0;
 }
+.weight-history-card > .section-heading {
+  align-items: flex-start;
+  margin-top: 0;
+}
+.weight-history-card > .section-heading > h2 {
+  margin: 0;
+}
+.weight-history-card > .chart-panel {
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+.weight-history-card > .chart-panel > h3 {
+  margin-top: 0;
+}
 .metric-rows {
   display: grid;
 }
@@ -1547,5 +1563,3 @@ td a {
     transition: none !important;
   }
 }
-
-.weight-history-card .chart-panel { margin-top: 0; border: 0; box-shadow: none; }
