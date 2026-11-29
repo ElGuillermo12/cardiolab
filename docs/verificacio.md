@@ -1,6 +1,6 @@
 # Verificació de CardioLab v1
 
-Estat del 29 de novembre de 2026: implementació desada; verificació local passada, pendent de la bateria amb Docker/MariaDB abans de declarar acabada la v1. Totes les proves utilitzen dades fictícies.
+Estat del 29 de novembre de 2026: implementació i bateria local amb Docker/MariaDB verificades. Les comprovacions específiques del VPS corresponen al propietari. Totes les proves utilitzen dades fictícies.
 
 ## Resultats executats a la VM
 
@@ -21,7 +21,18 @@ Avís no bloquejant de la bateria Python: Starlette anuncia la futura migració 
 
 La VM requereix eines locals temporals perquè no tenia Python venv/Node preparats i el directori compartit no admet alguns enllaços simbòlics. La compilació i Playwright s’han executat amb una còpia del frontend a `/tmp/cardiolab-frontend`, Node a `/tmp/cardiolab-tools` i Python a `/tmp/cardiolab-venv`. Les dependències del repositori queden fixades a `package-lock.json` i `backend/requirements.lock`. No es depèn d’aquests directoris per a Docker.
 
-**Motiu de les proves pendents:** Docker ja està instal·lat i el compte `codex` ja pertany al grup `docker`, però el procés d’aquest xat conserva els grups antics. El socket retorna `permission denied` i `NoNewPrivs=1` impedeix renovar-los amb `sg`. El propietari renovarà la sessió gràfica abans de reprendre les proves. No s’ha donat per verificada la persistència real de MariaDB ni la restauració amb Compose.
+## Resultats amb Docker i MariaDB (29/11/2026)
+
+- Construcció des de zero i arrencada de MariaDB 11.4, backend i Nginx: correctes; els tres serveis saludables.
+- Dos fluxos Playwright contra `http://localhost:8080`: **2 superats en 8,1 s**, amb compte i dades fictícies a MariaDB.
+- Migracions repetides sobre MariaDB: revisió `001 (head)`, sense errors.
+- Còpia amb `CARDIOLAB_ENV=dev sh scripts/backup.sh backups/prova-v1-compose`: correcta, manifest SHA-256 verificat.
+- Reconstrucció i `up -d --build --force-recreate --wait`: perfil, sessions, pesatges i SHA-256 de tots els adjunts idèntics al snapshot anterior.
+- Després de suprimir una sessió i afegir un pesatge fictici, restauració amb `CARDIOLAB_ENV=dev sh scripts/restore.sh backups/prova-v1-compose --confirm-replace`: correcta. Comparació íntegra amb el snapshot original, inclosos els bytes dels adjunts: **idèntica**.
+- Nginx rebutja una petició amb mida declarada de 60.000.000 bytes amb **413 i missatge en català**, sense enviar-ne el cos.
+- Configuració de producció revalidada sense accedir al VPS.
+
+No han calgut correccions de codi en aquesta bateria. Les credencials locals aleatòries, les dades de prova i la còpia romanen fora de Git. Els contenidors de desenvolupament queden disponibles a la VM en loopback.
 
 ## Comprovacions automàtiques
 
@@ -33,9 +44,9 @@ La VM requereix eines locals temporals perquè no tenia Python venv/Node prepara
 - Frontend: compilació TypeScript/Vite i proves Playwright d’escriptori/mòbil. Els dos fluxos han passat sobre el backend local amb dades fictícies.
 - Compose: resolució de dev/prod, absència de ports en prod, xarxa privada, connexió exclusiva de web a proxy, TLS/myresolver i noms de volums estables.
 
-## Comprovacions que exigeixen Docker disponible
+## Procediment de regressió amb Docker (executat)
 
-Després de renovar el grup `docker` de la sessió, a la VM:
+Per repetir les proves sobre dades fictícies a la VM:
 
 1. `docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait`.
 2. Crear compte fictici amb el CLI, completar perfil i importar els dos exemples amb PNG/CSV ficticis.
@@ -46,7 +57,7 @@ Després de renovar el grup `docker` de la sessió, a la VM:
 7. Verificar que es recupera exactament el conjunt anterior i el contingut dels adjunts; provar login després de la restauració.
 8. Provar migracions repetides, reinici de MariaDB i resposta del proxy Nginx a càrregues massa grans.
 
-Aquestes proves són part de la definició de terminat. La validació de sintaxi de Compose o les proves amb SQLite no les substitueixen.
+La bateria de còpia, recreació i restauració indicada s’ha executat amb MariaDB i els volums reals de Compose; no s’ha substituït per SQLite.
 
 ## VPS
 
