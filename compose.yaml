@@ -57,7 +57,7 @@ services:
     restart: unless-stopped
     volumes:
       - type: bind
-        source: ./.local/web
+        source: ./deploy/web
         target: /usr/share/nginx/html
         read_only: true
         bind:

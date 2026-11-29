@@ -1,0 +1,61 @@
+name: Prepara la versió de producció
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cardiolab-production
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Compila el frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Actualitza la branca production
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source_commit=$(git rev-parse HEAD)
+          previous=$(git rev-parse --verify refs/remotes/origin/production 2>/dev/null || true)
+          parents=(-p "$source_commit")
+          mkdir -p deploy/web
+          if [[ -n "$previous" ]]; then
+            parents=(-p "$previous" "${parents[@]}")
+            # Conserva els recursos de la versió anterior per a les pestanyes obertes.
+            asset_list=$(git show "$previous:deploy/assets.txt")
+            if [[ -n "$asset_list" ]]; then
+              mapfile -t assets <<< "$asset_list"
+              git archive "$previous" -- "${assets[@]}" | tar -xf -
+            fi
+          fi
+          cp -a frontend/dist/. deploy/web/
+          (cd frontend/dist && find assets -type f | LC_ALL=C sort | sed 's|^|deploy/web/|') > deploy/assets.txt
+          git add -- deploy/
+          tree=$(git write-tree)
+          if [[ -n "$previous" && "$tree" == "$(git rev-parse "$previous^{tree}")" ]]; then
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          release=$(git commit-tree "$tree" "${parents[@]}" -m "build: prepare production from ${source_commit:0:12}")
+          gh auth setup-git
+          git push origin "$release:refs/heads/production"

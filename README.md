@@ -14,15 +14,15 @@ No s’inclouen IA, MCP, PWA, temporitzador, sincronització amb Garmin ni lectu
 
 ## Fitxers i persistència
 
-`compose.yaml` és la base; `compose.dev.yaml` només publica la web en loopback de la VM i `compose.prod.yaml` l’uneix al Traefik existent. Projecte estable `cardiolab`, volums estables `cardiolab_database` i `cardiolab_attachments`. No s’ha d’utilitzar `docker compose down -v`, `docker volume prune` ni suprimir aquests volums en una actualització.
+`compose.yaml` és la base. `compose.dev.yaml` serveix Vite en loopback de la VM. `compose.prod.yaml` uneix Nginx al Traefik existent. Projecte estable `cardiolab`, volums estables `cardiolab_database` i `cardiolab_attachments`. No s’ha d’utilitzar `docker compose down -v`, `docker volume prune` ni suprimir aquests volums en una actualització.
 
-Nginx serveix la interfície des de `.local/web/`, un directori de l’amfitrió muntat en mode de només lectura al contenidor. El codi font és a `frontend/`. Git exclou els fitxers publicats i la memòria cau de compilació.
+El codi font és a `frontend/` de la branca `main`. GitHub Actions prepara la branca `production` amb el codi i el frontend compilat a `deploy/web/`. Al VPS, Nginx llegeix aquest directori des d’un muntatge de només lectura.
 
 MariaDB guarda el compte, sessions d’accés, intents de login, pesatges, sessions d’entrenament, metadades d’adjunts i rebuts d’operació. El document normalitzat de cada sessió es desa en una columna JSON amb pla, objectius, trams, resultat i fonts. Els índexs de data i ID Garmin són relacionals. Alembic gestiona les migracions versionades; no es modifica l’esquema amb `create_all` en producció. Els fitxers són blobs per SHA-256 en un volum privat; no hi ha cap ruta estàtica cap als adjunts.
 
 ## Arrencada a la VM
 
-Requisits: Docker Engine, connector `docker compose`, Git i accés de l’usuari a Docker. No cal Node ni Python al sistema per utilitzar Compose. La VM no necessita Traefik ni Fail2Ban.
+Requisits: Docker Engine, connector `docker compose` 2.24.4 o posterior, Git i accés de l’usuari a Docker. No cal Node ni Python al sistema per utilitzar Compose. La VM no necessita Traefik ni Fail2Ban.
 
 El bloc següent és per a una instal·lació nova. Si la VM ja té un `.env` o s’hi han executat les proves de CardioLab, conserva les credencials existents i reprèn a partir de `docker compose … config -q`.
 
@@ -35,12 +35,13 @@ openssl rand -hex 32
 nano .env
 # Assigna els dos valors generats, diferents, a DB_PASSWORD i DB_ROOT_PASSWORD.
 docker compose -f compose.yaml -f compose.dev.yaml config -q
-sh scripts/publish-web.sh
 docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait
 docker compose -f compose.yaml -f compose.dev.yaml exec backend python -m app.admin create-account
 ```
 
 El comandament demana nom d’usuari, nom, cognoms i contrasenya amb entrada oculta, sense contrasenyes per defecte. Per a proves utilitza un compte fictici. Obre `http://localhost:8080` **a la VM**, inicia la sessió i completa alçada i pes. Si canvies `WEB_PORT` a `.env`, utilitza el mateix port a l’URL. S’accepta aquest origen exacte, no `127.0.0.1` com a alternativa. Els exemples d’`examples/` es poden importar des del formulari. No es carreguen dades de mostra automàticament.
+
+Amb Compose en marxa, edita i desa els fitxers de `frontend/`. Vite aplica els canvis al navegador o recarrega la pàgina quan cal. Un `git pull --ff-only origin main` actua igual quan actualitza aquests fitxers. Si canvia `package-lock.json`, reinicia només `web` amb `docker compose -f compose.yaml -f compose.dev.yaml restart web` perquè Vite carregui les noves dependències.
 
 Si Compose informa que el backend no és saludable, consulta primer els seus logs.
 
@@ -62,9 +63,8 @@ El propietari executa aquests passos al VPS Debian 13. No s’instal·la ni es m
 
 ```sh
 cd ~
-git clone https://github.com/ElGuillermo12/cardiolab.git cardiolab
+git clone --branch production https://github.com/ElGuillermo12/cardiolab.git cardiolab
 cd ~/cardiolab
-git switch main
 cp .env.example .env
 chmod 600 .env
 openssl rand -hex 32
@@ -78,7 +78,6 @@ A `.env`, estableix dos secrets aleatoris diferents per a `DB_PASSWORD` i `DB_RO
 ```sh
 cd ~/cardiolab
 docker compose -f compose.yaml -f compose.prod.yaml config -q
-sh scripts/publish-web.sh
 docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
 docker compose -f compose.yaml -f compose.prod.yaml exec backend python -m app.admin create-account
 docker compose -f compose.yaml -f compose.prod.yaml ps
@@ -90,36 +89,16 @@ La base de dades es crea i les migracions s’executen abans d’arrencar l’AP
 
 ## Actualització conservant BD i adjunts
 
-### Instal·lacions que encara serveixen la web des de la imatge Docker
+### Canvis només a la interfície
 
-Fes aquest pas una sola vegada amb la base de dades i l’API ja en funcionament. El contenidor web es recrea amb el directori muntat.
-
-Al VPS, executa aquestes ordres.
+Quan la [compilació de GitHub Actions](https://github.com/ElGuillermo12/cardiolab/actions/workflows/production.yml) ha acabat, al VPS n’hi ha prou amb un `git pull`. Aquesta variant actualitza la branca local a partir de la seva branca remota i evita generar un commit de fusió al servidor.
 
 ```sh
 cd ~/cardiolab
-git pull --ff-only origin main
-sh scripts/publish-web.sh
-sh scripts/compose.sh up -d --no-deps --wait web
+git pull --ff-only
 ```
 
-A la VM, executa l’última ordre com a `CARDIOLAB_ENV=dev sh scripts/compose.sh up -d --no-deps --wait web`.
-
-### Canvis només a la interfície
-
-Des del directori de CardioLab (`~/cardiolab` al VPS o `~/projectes/cardiolab` a la VM), executa una sola ordre.
-
-```sh
-sh scripts/update-web.sh
-```
-
-L’ordre baixa `origin/main`, comprova que l’actualització es pot aplicar directament i publica el frontend. Si detecta canvis a l’API o a la configuració dels contenidors, s’atura abans d’avançar la branca. En aquest cas, segueix els passos de l’apartat següent. Durant una actualització de la interfície, tots els serveis continuen en funcionament i es conserven la base de dades, els adjunts i `.env`.
-
-Si la instal·lació ja serveix la web de `.local/web/` però encara no té aquest script, baixa’l una vegada amb `git pull --ff-only origin main`.
-
-La compilació utilitza Node 22.12+ si hi ha npm instal·lat, o un contenidor temporal de Node 22. Nginx serveix la versió anterior fins que la nova està disponible. Si la compilació falla, pots tornar a executar l’ordre un cop resolta la causa. Per publicar canvis que estàs fent localment a la VM, executa `sh scripts/publish-web.sh`.
-
-Si vols comprovar un canvi senzill d’HTML a la VM, edita `.local/web/index.html` i recarrega amb F5. Per incorporar un canvi a la versió i conservar-lo, fes-lo a `frontend/index.html` i publica’l amb l’script. La publicació genera de nou l’HTML a partir del codi font. Per veure els canvis del codi font mentre edites, també pots usar Vite en mode desenvolupament, tal com s’indica més avall.
+Git actualitza els fitxers que Nginx ja està servint. Recarrega la pàgina per veure la versió nova. Els contenidors continuen en marxa i les dades queden als volums persistents. Per a versions que també canvien l’API, l’esquema o la configuració dels contenidors, segueix l’apartat següent.
 
 ### Canvis a l’API, a la base de dades o a la configuració dels contenidors
 
@@ -129,9 +108,8 @@ La còpia atura temporalment web/backend per mantenir coherència, però no toca
 cd ~/cardiolab
 git status --short
 sh scripts/backup.sh
-git pull --ff-only origin main
+git pull --ff-only
 docker compose -f compose.yaml -f compose.prod.yaml config -q
-sh scripts/publish-web.sh
 docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
 docker compose -f compose.yaml -f compose.prod.yaml ps
 docker compose -f compose.yaml -f compose.prod.yaml logs --tail=80 backend
@@ -139,9 +117,9 @@ docker compose -f compose.yaml -f compose.prod.yaml logs --tail=80 backend
 
 Els contenidors nous reutilitzen `cardiolab_database` i `cardiolab_attachments`. Les migracions pendents s’apliquen abans del servei. Verifica login, una sessió antiga, un adjunt i les estadístiques. Una reconstrucció no esborra dades. Si hi ha canvis locals, resol-los abans del `pull`; no utilitzis `reset --hard` per actualitzar.
 
-A la VM, utilitza els mateixos passos amb `CARDIOLAB_ENV=dev sh scripts/backup.sh` i `-f compose.dev.yaml`.
+A la VM, treballa sobre `main` i utilitza els mateixos passos amb `CARDIOLAB_ENV=dev sh scripts/backup.sh` i `-f compose.dev.yaml`.
 
-Si l’actualització canvia `frontend/nginx.conf.template`, aplica la nova configuració amb `sh scripts/compose.sh up -d --no-deps --force-recreate --wait web` (amb `CARDIOLAB_ENV=dev` a la VM).
+Si l’actualització canvia `frontend/nginx.conf.template`, aplica la nova configuració al VPS amb `sh scripts/compose.sh up -d --no-deps --force-recreate --wait web`.
 
 ## Còpies i restauració coherent
 
@@ -174,12 +152,11 @@ cd ~/cardiolab
 # Conserva també l’estat fallit si és necessari per investigar-lo.
 docker compose -f compose.yaml -f compose.prod.yaml stop web backend
 git switch --detach "$(cat backups/abans-actualitzacio/commit.txt)"
-if [ -f scripts/publish-web.sh ]; then sh scripts/publish-web.sh; fi
 docker compose -f compose.yaml -f compose.prod.yaml build
 sh scripts/restore.sh backups/abans-actualitzacio --confirm-replace
 ```
 
-Després de solucionar la incidència, torna a `git switch main`, crea una nova còpia i aplica l’actualització. Mai cal eliminar els volums. Abans d’una versió amb migracions, prova actualització i restauració sobre una còpia fictícia a la VM.
+Després de solucionar la incidència, torna a `git switch production` al VPS o a `git switch main` a la VM, crea una nova còpia i aplica l’actualització. Mai cal eliminar els volums. Abans d’una versió amb migracions, prova actualització i restauració sobre una còpia fictícia a la VM.
 
 ## Administració i seguretat
 
@@ -225,6 +202,10 @@ sh scripts/compose.sh up -d --wait backend web
 ```
 
 ## Desenvolupament i comprovacions
+
+Durant el desenvolupament prova els canvis desant el codi amb Vite en marxa i puja el codi font a `main` quan estigui llest. GitHub Actions compila la interfície i avança `production` quan la compilació ha passat. Les pestanyes obertes poden continuar carregant els recursos de la versió anterior.
+
+### Comprovacions locals
 
 Amb Python 3.13, Node 22.12+ i una instal·lació local que admeti enllaços simbòlics:
 

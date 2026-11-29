@@ -1,6 +1,23 @@
 services:
   web:
-    ports: ["127.0.0.1:${WEB_PORT:-8080}:80"]
+    image: node:22-alpine
+    user: node
+    working_dir: /home/node
+    entrypoint: [sh, -ec]
+    command:
+      - |
+        cp frontend/package.json frontend/package-lock.json .
+        npm ci --prefer-offline
+        cd frontend
+        exec ../node_modules/.bin/vite --host 0.0.0.0 --strictPort
+    environment:
+      CARDIOLAB_API_TARGET: http://backend:8000
+      CARDIOLAB_VITE_POLL: "true"
+    volumes: !override
+      - ./frontend:/home/node/frontend:ro
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://127.0.0.1:5173/]
+    ports: ["127.0.0.1:${WEB_PORT:-8080}:5173"]
     networks: [private, local]
   backend:
     environment:

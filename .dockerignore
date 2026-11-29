@@ -11,6 +11,7 @@ data
 attachments
 exports
 backups
+deploy
 *.sql
 *.sqlite*
 md
