@@ -8,6 +8,7 @@ import {
   labels,
   metrics,
   formatMetric,
+  formatDuration,
   today,
   type Entry,
 } from "./data";
@@ -405,38 +406,9 @@ export function Statistics() {
               ]}
               unit="km"
               bar
-              note="Sumes de les mètriques disponibles; consulta’n la cobertura a sota."
+              note="Sumes de les mètriques disponibles."
             />
           </div>
-          <details className="panel detail-panel">
-            <summary>Cobertura per període</summary>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Inici del període</th>
-                    <th>Sessions</th>
-                    <th>Amb durada</th>
-                    <th>Amb distància</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {volume.map((v: any) => (
-                    <tr key={v.period}>
-                      <td>
-                        {dateFmt(
-                          group === "weekly" ? v.period : v.period + "-01",
-                        )}
-                      </td>
-                      <td>{v.sessions}</td>
-                      <td>{v.duration_s_coverage}</td>
-                      <td>{v.distance_m_coverage}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </details>
           <section className="panel detail-panel">
             <h2>Últimes quatre setmanes completes</h2>
             <p className="muted">
@@ -456,12 +428,9 @@ export function Statistics() {
                   <div className="trend" key={k}>
                     <h3>{label}</h3>
                     <strong>
-                      {fmt(
-                        diff.absolute == null
-                          ? null
-                          : diff.absolute / Number(divisor),
-                      )}{" "}
-                      {unit}
+                      {k === "duration_s"
+                        ? formatDuration(diff.absolute)
+                        : `${fmt(diff.absolute == null ? null : diff.absolute / Number(divisor))} ${unit}`}
                     </strong>
                     <p className="muted">
                       {diff.percent == null
@@ -492,7 +461,7 @@ export function Statistics() {
                   data: e.map((d: any) =>
                     d.walk_s == null ? null : d.walk_s / 60,
                   ),
-                  color: "#13a38b",
+                  color: "#3975d5",
                 },
                 {
                   label: "Corrent",
@@ -554,7 +523,7 @@ export function Statistics() {
                         <thead>
                           <tr>
                             <th>Sessió</th>
-                            <th>Durada (s)</th>
+                            <th>Durada</th>
                             <th>Velocitat (km/h)</th>
                             <th>Pendent (%)</th>
                             <th>FC mitjana (bpm)</th>
@@ -568,7 +537,7 @@ export function Statistics() {
                                   {dateFmt(b.date)}
                                 </a>
                               </td>
-                              <td>{fmt(b.duration_s)}</td>
+                              <td>{formatDuration(b.duration_s)}</td>
                               <td>{fmt(b.speed_kmh)}</td>
                               <td>{fmt(b.incline_pct)}</td>
                               <td>{fmt(b.hr_avg_bpm)}</td>
@@ -655,9 +624,11 @@ export function Statistics() {
                             <td>{formatMetric(a.document, k)}</td>
                             <td>{formatMetric(b.document, k)}</td>
                             <td>
-                              {comparison?.[k]?.difference != null
-                                ? `${fmt(comparison[k].difference)} ${unit}`
-                                : "No registrat"}
+                              {comparison?.[k]?.difference == null
+                                ? "No registrat"
+                                : k === "duration_s"
+                                  ? formatDuration(Math.abs(comparison[k].difference))
+                                  : `${fmt(comparison[k].difference)} ${unit}`}
                             </td>
                           </tr>
                         );
@@ -676,12 +647,13 @@ export function Statistics() {
               </p>
             )}
           </section>
-          <div className="section-heading">
-            <h2>Evolució del pes</h2>
-            <button className="secondary" onClick={() => setWeigh(true)}>
-              Registra el pes
-            </button>
-          </div>
+          <section className="panel detail-panel weight-history-card">
+            <div className="section-heading weight-history-heading">
+              <h2>Evolució del pes</h2>
+              <button className="secondary" onClick={() => setWeigh(true)}>
+                Registra el pes
+              </button>
+            </div>
           <Plot
             title="Pes al llarg del temps"
             labels={w.map((x: any) => shortDate(x.date))}
@@ -697,7 +669,7 @@ export function Statistics() {
                   : "No hi ha pesatges en aquest període."
             }
           />
-          <section className="panel detail-panel">
+            <div className="weight-history-list">
             <h3>Pesatges del període</h3>
             <ErrorBox text={weightError} />
             {w.map((x: any) => (
@@ -721,6 +693,7 @@ export function Statistics() {
                 </div>
               </div>
             ))}
+            </div>
           </section>
         </>
       )}

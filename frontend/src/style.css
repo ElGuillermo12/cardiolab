@@ -234,8 +234,7 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   font-weight: 570;
   font-size: 0.875rem;
 }
-.text-link:hover,
-a:not(.button):hover .session-date {
+.text-link:hover {
   text-decoration: underline;
 }
 .full {
@@ -462,6 +461,14 @@ a:not(.button):hover .session-date {
 }
 .card-link {
   display: block;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+.session-card:hover {
+  border-color: color-mix(in srgb, var(--brand) 48%, var(--line));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--brand) 12%, transparent);
+}
+.session-card:hover .card-link {
+  background: color-mix(in srgb, var(--brand) 4%, var(--panel));
 }
 .card-top {
   display: flex;
@@ -1541,3 +1548,5 @@ td a {
     transition: none !important;
   }
 }
+
+.weight-history-card .chart-panel { margin-top: 0; border: 0; box-shadow: none; }

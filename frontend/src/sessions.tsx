@@ -17,6 +17,7 @@ import {
   dateFmt,
   fmt,
   formatMetric,
+  formatDuration,
   go,
   labels,
   metrics,
@@ -172,9 +173,6 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
         <div>
           <div className="section-heading">
             <h2>Últim entrenament</h2>
-            <a className="text-link" href="#/workouts">
-              Veure l’historial
-            </a>
           </div>
           {!entries ? (
             <Loading />
@@ -206,12 +204,7 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
                 <div key={k}>
                   <p className="muted small">{label}</p>
                   <strong>
-                    {fmt(
-                      (last.activity as any)[k] == null
-                        ? null
-                        : (last.activity as any)[k] / 60,
-                    )}
-                    {(last.activity as any)[k] != null ? " min" : ""}
+                    {formatDuration((last.activity as any)[k])}
                   </strong>
                 </div>
               ))}

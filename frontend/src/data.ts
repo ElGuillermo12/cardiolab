@@ -153,10 +153,17 @@ export const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 export const val = (d: Doc, k: string) => d.resultado.metrics[k]?.value;
+export const formatDuration = (seconds: number | null | undefined) => {
+  if (seconds == null) return "No registrat";
+  const totalMinutes = Math.floor(seconds / 60);
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
+};
 export const formatMetric = (d: Doc, k: string) => {
   const v = val(d, k);
   if (v == null) return "No registrat";
-  if (k === "duration_s") return `${fmt(v / 60)} min`;
+  if (k === "duration_s") return formatDuration(v);
   if (k === "distance_m") return `${fmt(v / 1000, 2)} km`;
   return `${fmt(v)} ${metrics[k][1]}`.trim();
 };
