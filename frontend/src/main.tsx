@@ -208,7 +208,10 @@ function App() {
           ))}
         </nav>
       </header>
-      <main id="main" className="main-container">
+      <main
+        id="main"
+        className={user.initialized ? "main-container" : "main-container initial-profile"}
+      >
         <ErrorBox text={error} />
         {!user.initialized ? (
           <Profile user={user} refresh={refresh} initial />

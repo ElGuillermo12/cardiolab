@@ -45,7 +45,7 @@ export function Profile({
           {message}
         </p>
       )}
-      <div className="two-col">
+      <div className={initial ? undefined : "two-col"}>
         <section className="panel detail-panel">
           <h2>Compte i mesures</h2>
           <form
