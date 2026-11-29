@@ -628,9 +628,6 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 1.3rem;
 }
-.align-start {
-  align-items: start;
-}
 .chart-panel {
   padding: 1.4rem;
   margin: 1.5rem 0;
