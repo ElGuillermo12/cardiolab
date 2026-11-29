@@ -223,7 +223,7 @@ function App() {
         ) : route === "/workouts" ? (
           <History />
         ) : route === "/stats" ? (
-          <Statistics />
+          <Statistics refresh={refresh} />
         ) : (
           <Home user={user} refresh={refresh} />
         )}

@@ -13,7 +13,8 @@ import {
   type Entry,
 } from "./data";
 import { Heading, ErrorBox, Loading, Stat, Plot, useLoad, Empty } from "./ui";
-import { PeriodFilters, WeightForm } from "./sessions";
+import { PeriodFilters } from "./sessions";
+import { ProfileWeightHistory, WeightHistory } from "./weight-history";
 export function Profile({
   user,
   refresh,
@@ -43,7 +44,7 @@ export function Profile({
           {message}
         </p>
       )}
-      <div className="two-col align-start">
+      <div className="two-col">
         <section className="panel detail-panel">
           <h2>Compte i mesures</h2>
           <form
@@ -203,10 +204,11 @@ export function Profile({
           </section>
         )}
       </div>
+      {!initial && <ProfileWeightHistory refresh={refresh} />}
     </>
   );
 }
-export function Statistics() {
+export function Statistics({ refresh }: { refresh: () => void }) {
   const [start, setStart] = useState(() => {
       const d = new Date();
       d.setDate(d.getDate() - 89);
@@ -216,11 +218,7 @@ export function Statistics() {
     [group, setGroup] = useState("weekly"),
     [first, setFirst] = useState(""),
     [second, setSecond] = useState(""),
-    [version, setVersion] = useState(0),
-    [weigh, setWeigh] = useState(false),
-    [weightError, setWeightError] = useState(""),
-    [editingWeight, setEditingWeight] = useState<any>(null),
-    [deleteWeight, setDeleteWeight] = useState<string | null>(null);
+    [version, setVersion] = useState(0);
   const { data: s, error } = useLoad<any>(
     "/statistics?" +
       new URLSearchParams({
@@ -252,7 +250,6 @@ export function Statistics() {
     );
   const e = s?.evolution || [],
     volume = s?.[group] || [],
-    w = s?.weights || [],
     four = s?.four_weeks;
   const point = (i: number) => go("/workouts/" + e[i].id);
   return (
@@ -647,158 +644,16 @@ export function Statistics() {
               </p>
             )}
           </section>
-          <section className="panel detail-panel weight-history-card">
-            <div className="section-heading weight-history-heading">
-              <h2>Evolució del pes</h2>
-              <button className="secondary" onClick={() => setWeigh(true)}>
-                Registra el pes
-              </button>
-            </div>
-          <Plot
-            title="Pes al llarg del temps"
-            labels={w.map((x: any) => shortDate(x.date))}
-            series={[
-              { label: "Pes", data: w.map((x: any) => x.kg), color: "#13a38b" },
-            ]}
-            unit="kg"
-            note={
-              w.length > 1
-                ? `${w.length} mesures. Canvi entre la primera i l’última del període: ${fmt(s.weight_change_kg)} kg.`
-                : w.length === 1
-                  ? "Una sola mesura: encara no es pot calcular l’evolució."
-                  : "No hi ha pesatges en aquest període."
-            }
+          <WeightHistory
+            weights={s.weights}
+            weightChange={s.weight_change_kg}
+            filtered
+            onChange={() => {
+              setVersion((v) => v + 1);
+              refresh();
+            }}
           />
-            <div className="weight-history-list">
-            <h3>Pesatges del període</h3>
-            <ErrorBox text={weightError} />
-            {w.map((x: any) => (
-              <div className="weight-row" key={x.id}>
-                <span>
-                  {dateFmt(x.date)} · {fmt(x.kg)} kg
-                </span>
-                <div className="actions">
-                  <button
-                    className="text-button"
-                    onClick={() => setEditingWeight({ ...x })}
-                  >
-                    Corregeix
-                  </button>
-                  <button
-                    className="text-button"
-                    onClick={() => setDeleteWeight(x.id)}
-                  >
-                    Suprimeix
-                  </button>
-                </div>
-              </div>
-            ))}
-            </div>
-          </section>
         </>
-      )}
-      {weigh && (
-        <WeightForm
-          close={() => setWeigh(false)}
-          done={() => setVersion((v) => v + 1)}
-        />
-      )}{" "}
-      {editingWeight && (
-        <div className="modal-backdrop">
-          <section
-            className="modal panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Corregeix el pes"
-          >
-            <h2>Corregeix el pes</h2>
-            <ErrorBox text={weightError} />
-            <label>
-              Data
-              <input
-                type="date"
-                value={editingWeight.date}
-                onChange={(e) =>
-                  setEditingWeight({ ...editingWeight, date: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              Pes (kg)
-              <input
-                type="number"
-                step="0.1"
-                value={editingWeight.kg}
-                onChange={(e) =>
-                  setEditingWeight({
-                    ...editingWeight,
-                    kg: Number(e.target.value),
-                  })
-                }
-              />
-            </label>
-            <div className="actions">
-              <button
-                className="secondary"
-                onClick={() => setEditingWeight(null)}
-              >
-                Cancel·la
-              </button>
-              <button
-                className="primary"
-                onClick={async () => {
-                  try {
-                    await api("/weights", {
-                      method: "POST",
-                      body: JSON.stringify(editingWeight),
-                    });
-                    setEditingWeight(null);
-                    setVersion((v) => v + 1);
-                  } catch (e: any) {
-                    setWeightError(e.message);
-                  }
-                }}
-              >
-                Desa el pes
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
-      {deleteWeight && (
-        <div className="modal-backdrop">
-          <section
-            className="modal panel"
-            role="alertdialog"
-            aria-modal="true"
-            aria-label="Confirma la supressió del pesatge"
-          >
-            <h2>Vols suprimir aquest pesatge?</h2>
-            <p>Aquesta acció no es pot desfer.</p>
-            <div className="actions">
-              <button
-                className="secondary"
-                onClick={() => setDeleteWeight(null)}
-              >
-                Cancel·la
-              </button>
-              <button
-                className="danger-button"
-                onClick={async () => {
-                  try {
-                    await api("/weights/" + deleteWeight, { method: "DELETE" });
-                    setVersion((v) => v + 1);
-                  } catch (e: any) {
-                    setWeightError(e.message);
-                  }
-                  setDeleteWeight(null);
-                }}
-              >
-                Suprimeix el pesatge
-              </button>
-            </div>
-          </section>
-        </div>
       )}
     </>
   );
