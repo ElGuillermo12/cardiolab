@@ -87,6 +87,22 @@ Crea el compte de Guillem interactiu. Obre `https://cardiolab.gserrat.cat`, comp
 
 La base de dades es crea i les migracions s’executen abans d’arrencar l’API. El nom i els volums són estables encara que canviï el nom del directori. No executis dues instal·lacions de CardioLab amb aquests mateixos volums.
 
+## Administració habitual
+
+Executa aquestes ordres des de `~/cardiolab` al VPS.
+
+| Operació | Ordre |
+|---|---|
+| Actualitzar només el frontend, un cop compilat a GitHub | `git pull --ff-only` |
+| Veure l’estat dels contenidors | `docker compose -f compose.yaml -f compose.prod.yaml ps` |
+| Consultar els darrers registres de l’API | `docker compose -f compose.yaml -f compose.prod.yaml logs --tail=80 backend` |
+| Fer una còpia de seguretat de la base de dades i els adjunts | `sh scripts/backup.sh` |
+| Restablir la contrasenya si s’ha perdut l’accés | `docker compose -f compose.yaml -f compose.prod.yaml exec backend python -m app.admin reset-password` |
+
+Si tens la contrasenya actual, la pots canviar al web des de **Dades d’usuari → Canvia la contrasenya**. El restabliment per consola tanca totes les sessions obertes.
+
+El web i l’API queden aturats mentre es fa la còpia. Consulta els [passos de còpia i restauració](#còpies-i-restauració-coherent) si has de recuperar dades i el [procediment d’actualització](#actualització-conservant-bd-i-adjunts) si la versió inclou canvis a l’API, la base de dades o els contenidors.
+
 ## Actualització conservant BD i adjunts
 
 ### Canvis només a la interfície
