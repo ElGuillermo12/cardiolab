@@ -138,6 +138,8 @@ class NewUser(UserFields):
 class EditUser(UserFields):
     revision: int = Field(ge=1)
     password: str | None = Field(default=None, min_length=12, max_length=1024)
+    first_name: str | None = Field(default=None, max_length=100)
+    last_name: str | None = Field(default=None, max_length=150)
 
 
 @router.get("", summary="Llista els comptes gestionables")
@@ -198,6 +200,10 @@ def edit_user(identifier: int, body: EditUser, auth: Auth):
             if account.role == "athlete" and body.role != "athlete":
                 withdraw_athlete_assignments(db, identifier)
             account.username = username
+            if body.first_name is not None:
+                account.first_name = body.first_name.strip()
+            if body.last_name is not None:
+                account.last_name = body.last_name.strip()
             account.role = body.role
             account.revision += 1
             replace_assignments(db, account, body.athlete_ids)

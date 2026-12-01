@@ -107,6 +107,12 @@ test("tauler, primera entrada de dos esportistes i canvi i revocació de l’ent
   await draft.getByRole("button", { name: "Crea el compte" }).click();
   await expect(draft).toHaveCount(0);
   await expect(page.getByRole("button", { name: `Edita ${b}` })).toBeVisible();
+  await expect(page.locator('section[aria-label="Esportistes"] thead th')).toHaveCount(4);
+  await page.getByRole("button", { name: `Edita ${b}` }).click();
+  await page.getByLabel("Nom", { exact: true }).fill("Bernat");
+  await page.getByLabel("Cognoms", { exact: true }).fill("de Prova");
+  await page.getByRole("button", { name: "Desa els canvis" }).click();
+  await expect(page.getByText("Bernat de Prova", { exact: true })).toBeVisible();
   await addUser(page, "Afegir entrenador", coach, "Cesc", a);
 
   const athleteA = await signInSeparately(browser, a, baseURL!);
@@ -257,6 +263,11 @@ test("convidat amb mostra de només lectura, baixa i recreació", async ({ page,
   await addUser(page, "Afegir convidat", guest);
   await expect(add).toBeDisabled();
   await expect(page.getByLabel("Rol del convidat")).toBeDisabled();
+  await page.getByRole("button", { name: `Edita ${guest}` }).click();
+  await page.getByLabel("Nom", { exact: true }).fill("Visita");
+  await page.getByLabel("Cognoms", { exact: true }).fill("Fictícia");
+  await page.getByRole("button", { name: "Desa els canvis" }).click();
+  await expect(page.getByText("Visita Fictícia", { exact: true })).toBeVisible();
   const view = await signInSeparately(browser, guest, baseURL!);
   await expect(view.getByText("Mostra amb dades fictícies · Només lectura")).toBeVisible();
   await expect(view.getByRole("heading", { name: "Completa el teu perfil" })).toHaveCount(0);

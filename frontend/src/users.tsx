@@ -99,6 +99,7 @@ export function Users() {
         method: draft.id ? "PUT" : "POST",
         body: JSON.stringify(draft.id ? {
           ...body, revision: draft.revision, password: draft.password || undefined,
+          first_name: draft.first_name, last_name: draft.last_name,
         } : {
           ...body, first_name: draft.first_name, last_name: draft.last_name, password: draft.password,
         }),
@@ -126,11 +127,18 @@ export function Users() {
     }
   }
 
-  function draftRow(value: Draft) {
+  function draftRow(value: Draft, section: Role) {
+    const picker = value.role === "coach" && <AthletePicker
+      athletes={athletes.filter((athlete) => athlete.id !== value.id)}
+      ids={value.athlete_ids} disabled={busy} update={(athlete_ids) => change({ athlete_ids })}
+    />;
     return (
       <tr key={value.id}>
         <td>
-          {[value.first_name, value.last_name].filter(Boolean).join(" ") || value.username || "—"}
+          <div className="user-draft-fields">
+              <label>Nom<input value={value.first_name} maxLength={100} disabled={busy} onChange={(e) => change({ first_name: e.target.value })} /></label>
+              <label>Cognoms<input value={value.last_name} maxLength={150} disabled={busy} onChange={(e) => change({ last_name: e.target.value })} /></label>
+          </div>
         </td>
         <td>
           <div className="user-draft-fields">
@@ -152,11 +160,9 @@ export function Users() {
               </>
             )}
           </select>
+          {section !== "coach" && picker}
         </td>
-        <td>{value.role === "coach" && <AthletePicker
-          athletes={athletes.filter((athlete) => athlete.id !== value.id)}
-          ids={value.athlete_ids} disabled={busy} update={(athlete_ids) => change({ athlete_ids })}
-        />}</td>
+        {section === "coach" && <td>{picker}</td>}
         <td>
           <div className="actions">
             <button type="button" className="icon-button" aria-label="Desa els canvis" disabled={busy} onClick={save}><Check size={19} /></button>
@@ -189,17 +195,17 @@ export function Users() {
             {!group.length ? <p className="muted small">Encara no hi ha cap compte en aquesta secció.</p> : (
               <div className="table-scroll">
                 <table>
-                  <thead><tr><th>Nom i cognoms</th><th>Nom d’usuari</th><th>Rol</th><th>Esportistes assignats</th><th>Accions</th></tr></thead>
+                  <thead><tr><th>Nom i cognoms</th><th>Nom d’usuari</th><th>Rol</th>{role === "coach" && <th>Esportistes assignats</th>}<th>Accions</th></tr></thead>
                   <tbody>
-                    {group.map((user) => draft?.id === user.id ? draftRow(draft) : (
+                    {group.map((user) => draft?.id === user.id ? draftRow(draft, role) : (
                       <tr key={user.id}>
                         <td>{nameOf(user)}</td>
                         <td>{user.username}</td>
                         <td>{role === "guest"
                           ? <select aria-label="Rol del convidat" disabled value="guest"><option value="guest">Convidat</option></select>
                           : labels[role].role}</td>
-                        <td>{role === "coach" && (athletes.filter((athlete) => user.athlete_ids.includes(athlete.id))
-                          .map((athlete) => `${nameOf(athlete)} (${athlete.username})`).join(", ") || "Cap assignació")}</td>
+                        {role === "coach" && <td>{athletes.filter((athlete) => user.athlete_ids.includes(athlete.id))
+                          .map((athlete) => `${nameOf(athlete)} (${athlete.username})`).join(", ") || "Cap assignació"}</td>}
                         <td>
                           <div className="actions">
                             <button type="button" className="icon-button" aria-label={`Edita ${user.username}`} disabled={Boolean(draft || deleting)} onClick={() => startDraft({ ...user, password: "" })}><Pencil size={17} /></button>

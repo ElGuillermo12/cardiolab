@@ -343,6 +343,21 @@ def test_withdrawing_athlete_assignments_invalidates_stale_coach_edits(retire_at
         )
 
 
+@pytest.mark.parametrize("role", ["athlete", "coach", "guest"])
+def test_admin_edits_managed_user_name(role):
+    with ExitStack() as stack:
+        administrator, _ = admin(stack)
+        user = add(administrator, "compte-fictici", role)
+        response = edit(administrator, user, first_name="  Nom  ", last_name=" Cognoms ")
+        assert response.status_code == 200, response.text
+        updated = response.json()
+        assert updated["first_name"] == "Nom"
+        assert updated["last_name"] == "Cognoms"
+        assert updated["role"] == role
+        assert updated["revision"] == user["revision"] + 1
+        assert updated in administrator.get("/api/users").json()
+
+
 def test_concurrent_guest_and_persistent_sample():
     with ExitStack() as stack:
         first, _ = admin(stack)
