@@ -154,6 +154,9 @@ test("tauler, primera entrada de dos esportistes i canvi i revocació de l’ent
   ]);
   await page.getByLabel("Cerca esportistes").fill(b);
   await page.getByRole("list", { name: "Suggeriments d’esportistes" }).getByRole("button", { name: new RegExp(b) }).click();
+  await expect(page.getByRole("heading", { name: "Usuaris entrenats" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Usuaris entrenats" })).toContainText(b);
+  await expect(page.getByRole("list", { name: "Suggeriments d’esportistes" })).not.toContainText(b);
   await page.getByRole("button", { name: "Desa els canvis" }).click();
   await expect(page.getByRole("row").filter({ hasText: coach })).toContainText(b);
   await view.evaluate(() => window.dispatchEvent(new Event("focus")));
