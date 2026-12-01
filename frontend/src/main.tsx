@@ -245,7 +245,7 @@ function App() {
           <div className="header-actions">
             {isCoach && athlete && (
               <label className="athlete-selector">
-                Entrenant
+                <span>Entrenant a</span>
                 <select
                   value={athlete.id}
                   onChange={(event) => {

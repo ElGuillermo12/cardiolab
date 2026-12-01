@@ -35,9 +35,8 @@ async function addUser(page: Page, label: string, username: string, name?: strin
     await page.getByLabel("Cognoms", { exact: true }).fill("Fictici");
   }
   if (assigned) {
-    await page.getByText("Esportistes assignats (0)", { exact: true }).click();
     await page.getByLabel("Cerca esportistes").fill(assigned);
-    await page.getByRole("checkbox", { name: new RegExp(assigned) }).check();
+    await page.getByRole("list", { name: "Suggeriments d’esportistes" }).getByRole("button", { name: new RegExp(assigned) }).click();
   }
   await dialog.getByRole("button", { name: "Crea el compte" }).click();
   await expect(dialog).toHaveCount(0);
@@ -112,7 +111,11 @@ test("tauler, primera entrada de dos esportistes i canvi i revocació de l’ent
   await page.getByLabel("Nom", { exact: true }).fill("Bernat");
   await page.getByLabel("Cognoms", { exact: true }).fill("de Prova");
   await page.getByRole("button", { name: "Desa els canvis" }).click();
-  await expect(page.getByText("Bernat de Prova", { exact: true })).toBeVisible();
+  await expect(page.getByRole("row").filter({
+    has: page.getByRole("button", { name: `Edita ${b}`, exact: true }),
+  })).toContainText("Bernat de Prova");
+  await addUser(page, "Afegir esportista", `recent-u-${tag}`, "Primer recent");
+  await addUser(page, "Afegir esportista", `recent-dos-${tag}`, "Segon recent");
   await addUser(page, "Afegir entrenador", coach, "Cesc", a);
 
   const athleteA = await signInSeparately(browser, a, baseURL!);
@@ -136,7 +139,7 @@ test("tauler, primera entrada de dos esportistes i canvi i revocació de l’ent
   await page.getByRole("button", { name: "Cancel·la l’edició" }).click();
 
   const view = await signInSeparately(browser, coach, baseURL!);
-  const active = view.getByLabel("Entrenant");
+  const active = view.getByLabel("Entrenant a");
   await expect(view.getByText("Cesc Fictici", { exact: true })).toBeVisible();
   await expect(active.locator("option")).toHaveCount(1);
   await expect(view.getByText("Sessió exclusiva de l’Anna", { exact: true }).first()).toBeVisible();
@@ -144,9 +147,13 @@ test("tauler, primera entrada de dos esportistes i canvi i revocació de l’ent
   expect((await view.request.get(`/api/sport-profile?athlete_id=${bId}`)).status()).toBe(404);
 
   await page.getByRole("button", { name: `Edita ${coach}` }).click();
-  await page.getByText("Esportistes assignats (1)", { exact: true }).click();
+  await expect(page.getByRole("list", { name: "Suggeriments d’esportistes" }).getByRole("button")).toHaveText([
+    `Segon recent Fictici (recent-dos-${tag})`,
+    `Primer recent Fictici (recent-u-${tag})`,
+    `Bernat de Prova (${b})`,
+  ]);
   await page.getByLabel("Cerca esportistes").fill(b);
-  await page.getByRole("checkbox", { name: new RegExp(b) }).check();
+  await page.getByRole("list", { name: "Suggeriments d’esportistes" }).getByRole("button", { name: new RegExp(b) }).click();
   await page.getByRole("button", { name: "Desa els canvis" }).click();
   await expect(page.getByRole("row").filter({ hasText: coach })).toContainText(b);
   await view.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -168,9 +175,7 @@ test("tauler, primera entrada de dos esportistes i canvi i revocació de l’ent
   await view.goto(`/#/workouts/mateixa-sessio?athlete_id=${aId}`);
   await expect(view.getByText("Sessió exclusiva de l’Anna", { exact: true }).first()).toBeVisible();
   await page.getByRole("button", { name: `Edita ${coach}` }).click();
-  await page.getByText("Esportistes assignats (2)", { exact: true }).click();
-  await page.getByLabel("Cerca esportistes").fill(a);
-  await page.getByRole("checkbox", { name: new RegExp(a) }).uncheck();
+  await page.getByRole("button", { name: new RegExp(`^Retira .*${a}`) }).click();
   await page.getByRole("button", { name: "Desa els canvis" }).click();
   await expect(page.getByRole("button", { name: `Edita ${coach}` })).toBeVisible();
   for (const resource of ["/api/export", `/api/attachments/${aFile}`, "/api/workouts/mateixa-sessio"]) {
@@ -193,9 +198,8 @@ test("perfil esportiu de l’entrenador, canvi de dades i revocació", async ({ 
   await addUser(page, "Afegir esportista", b, "Biel");
   await addUser(page, "Afegir entrenador", coach, "Clara", a);
   await page.getByRole("button", { name: `Edita ${coach}` }).click();
-  await page.getByText("Esportistes assignats (1)", { exact: true }).click();
   await page.getByLabel("Cerca esportistes").fill(b);
-  await page.getByRole("checkbox", { name: new RegExp(b) }).check();
+  await page.getByRole("list", { name: "Suggeriments d’esportistes" }).getByRole("button", { name: new RegExp(b) }).click();
   await page.getByRole("button", { name: "Desa els canvis" }).click();
   await expect(page.getByRole("row").filter({ hasText: coach })).toContainText(b);
 
@@ -212,7 +216,7 @@ test("perfil esportiu de l’entrenador, canvi de dades i revocació", async ({ 
 
   const view = await signInSeparately(browser, coach, baseURL!);
   await view.setViewportSize({ width: 390, height: 844 });
-  const active = view.getByLabel("Entrenant");
+  const active = view.getByLabel("Entrenant a");
   const main = view.getByRole("main");
   const profileLink = view.getByRole("link", { name: "Perfil esportiu", exact: true });
   await profileLink.click();
@@ -236,9 +240,7 @@ test("perfil esportiu de l’entrenador, canvi de dades i revocació", async ({ 
   expect(await view.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await page.getByRole("button", { name: `Edita ${coach}` }).click();
-  await page.getByText("Esportistes assignats (2)", { exact: true }).click();
-  await page.getByLabel("Cerca esportistes").fill(b);
-  await page.getByRole("checkbox", { name: new RegExp(b) }).uncheck();
+  await page.getByRole("button", { name: new RegExp(`^Retira .*${b}`) }).click();
   await page.getByRole("button", { name: "Desa els canvis" }).click();
   await expect(page.getByRole("button", { name: `Edita ${coach}` })).toBeVisible();
   for (const resource of ["/api/sport-profile", "/api/weights"]) {

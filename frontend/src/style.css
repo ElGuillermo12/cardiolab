@@ -1107,11 +1107,16 @@ td a {
   padding: 1rem 0 1.5rem;
 }
 .athlete-selector {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  white-space: nowrap;
   margin: 0;
   min-width: 0;
 }
 .athlete-selector select {
-  margin-top: 0.15rem;
+  margin: 0;
+  min-width: 0;
   max-width: 16rem;
 }
 .users-panel h2 {
@@ -1134,6 +1139,29 @@ td a {
 }
 .assignment-picker {
   min-width: 12rem;
+}
+.athlete-suggestions,
+.assigned-athletes {
+  display: grid;
+  gap: 0.35rem;
+  margin-block: 0.5rem;
+}
+.athlete-suggestions button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.assigned-athletes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  overflow-wrap: anywhere;
+}
+.assigned-athletes button {
+  flex-shrink: 0;
 }
 .cancel-edit {
   color: var(--red);
