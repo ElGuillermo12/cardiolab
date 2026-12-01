@@ -2,7 +2,7 @@ from typing import Literal
 
 from fastapi import APIRouter
 from pydantic import Field
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .db import Account, Assignment, SessionLocal, Space
@@ -113,6 +113,16 @@ def replace_assignments(db, account, ids):
     db.add_all(Assignment(coach_id=account.id, athlete_id=i) for i in requested)
 
 
+def withdraw_athlete_assignments(db, athlete_id):
+    assigned = Assignment.athlete_id == athlete_id
+    db.execute(
+        update(Account)
+        .where(Account.id.in_(select(Assignment.coach_id).where(assigned)))
+        .values(revision=Account.revision + 1)
+    )
+    db.execute(delete(Assignment).where(assigned))
+
+
 class UserFields(Model):
     username: str = Field(min_length=1, max_length=80)
     role: ManagedRole
@@ -186,9 +196,7 @@ def edit_user(identifier: int, body: EditUser, auth: Auth):
             ):
                 fail(409, "Aquest nom d’usuari ja existeix.")
             if account.role == "athlete" and body.role != "athlete":
-                db.execute(
-                    delete(Assignment).where(Assignment.athlete_id == identifier)
-                )
+                withdraw_athlete_assignments(db, identifier)
             account.username = username
             account.role = body.role
             account.revision += 1
@@ -208,6 +216,8 @@ def remove_user(identifier: int, revision: int, auth: Auth):
         require_admin(db, auth, write=True)
         account = managed_account(db, identifier, revision)
         space_id = account.space_id
+        if account.role == "athlete":
+            withdraw_athlete_assignments(db, identifier)
         db.delete(account)
         db.flush()
         if space_id is not None:
