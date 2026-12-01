@@ -51,7 +51,8 @@ Els períodes de `GET /api/statistics?start=...&end=...` inclouen les dues dates
 | **Freqüència cardíaca registrada** | Camp `heart_descriptive`. Cada punt prové de la FC mitjana o màxima registrada com a mètrica global de la sessió. Aquest gràfic és descriptiu, independent del gràfic de mostres temporals. |
 | **Compara dues sessions** | `GET /api/compare?first=...&second=...` retorna el valor principal de cada mètrica per a cada sessió i la diferència signada, segona menys primera. Per exemple, passar de 30 a 25 minuts es mostra com «−5 min». |
 | **Evolució del pes** a Estadístiques | Camps `weights` i `weight_change_kg`. Un punt per pesatge del període, per data i ordre de registre dins del dia. El canvi és el pes de l’última mesura menys el de la primera. |
-| **Evolució del pes** a Dades d’usuari | `GET /api/weights` retorna tot l’historial. La mateixa targeta dibuixa tots els registres i calcula el canvi visible com últim pes menys primer. Si només hi ha una mesura, es mostra el valor i s’indica que encara falta una segona mesura per calcular el canvi. |
+| **Evolució del pes** a Dades d’usuari i a Perfil esportiu | `GET /api/weights` retorna tot l’historial de l’espai autoritzat. La mateixa targeta dibuixa tots els registres i calcula el canvi visible com últim pes menys primer. Si només hi ha una mesura, es mostra el valor i s’indica que encara falta una segona mesura per calcular el canvi. |
+| **Alçada** i **Pes actual** al Perfil esportiu de l’entrenador | `GET /api/sport-profile?athlete_id=…` retorna `height_cm` i `last_weight` per a l’esportista seleccionat a **Entrenant**. |
 
 El nom i l’alçada del perfil provenen de `GET /api/me`. El pes inicial s’introdueix en completar el perfil. Els pesatges posteriors es registren amb data i valor en kg.
 

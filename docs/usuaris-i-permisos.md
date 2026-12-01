@@ -13,9 +13,9 @@ Tots els comptes entren pel mateix formulari. El servidor aplica el rol i les as
 
 El compte autenticat i l’espai que consulta tenen identificadors diferents. Els perfils esportius, pesatges, entrenaments i operacions d’importació són de l’espai. Els adjunts pertanyen a un entrenament dins del seu espai. Un canvi de nom d’usuari conserva la propietat de totes les dades.
 
-Els entrenadors trien un esportista al desplegable **Entrenant**. Diversos entrenadors poden consultar el mateix esportista. Les assignacions retirades deixen de donar accés a partir de la següent consulta. Un enllaç de detall, exportació o adjunt passa per la mateixa comprovació.
+Els entrenadors trien un esportista al desplegable **Entrenant**. A **Perfil esportiu** poden consultar-ne el nom i cognoms, l’alçada, el pes actual i l’historial de pesatges. La pantalla és de només lectura i segueix l’esportista seleccionat. Diversos entrenadors poden consultar el mateix esportista. Les assignacions retirades deixen de donar accés a partir de la següent consulta. Un enllaç de detall, exportació o adjunt passa per la mateixa comprovació.
 
-A partir del tauler es pot passar d’esportista a entrenador i viceversa. El compte conserva les seves dades esportives privades. En deixar de ser entrenador se’n retiren les assignacions sortints i en deixar de ser esportista se’n retiren les entrants. Les assignacions noves es fan explícitament. L’alta, el canvi de rol, la contrasenya i les assignacions d’una fila es desen en una transacció. Les revisions eviten que dues edicions silenciosament se sobreescriguin.
+A partir del tauler es pot passar d’esportista a entrenador i viceversa. El compte conserva les seves dades esportives privades. En deixar de ser entrenador se’n retiren les assignacions sortints. Quan un esportista canvia de rol o se suprimeix, es retiren les seves assignacions i s’actualitza la revisió dels entrenadors afectats dins de la mateixa transacció. Si un administrador tenia oberta una d’aquestes files, el tauler li demana que recarregui el llistat. Les assignacions noves es fan explícitament.
 
 ## Comptes i sessions
 

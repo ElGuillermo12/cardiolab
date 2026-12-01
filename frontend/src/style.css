@@ -362,6 +362,11 @@ details[open]:not(.export-menu):not(.user-menu) > summary:before {
   color: var(--brand);
   border-bottom-color: var(--brand);
 }
+@media (max-width: 430px) {
+  .coach-nav a svg {
+    display: none;
+  }
+}
 .main-container {
   padding-top: 2.6rem;
   padding-bottom: 4rem;
