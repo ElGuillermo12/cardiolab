@@ -4,6 +4,8 @@ Tots els exemples són ficticis. Les claus i els identificadors són tècnics i 
 
 El fitxer `examples/sessio-completa.json` inclou pla, objectius, trams vinculats, mètriques amb fonts alternatives, mostres amb un buit conegut, recuperació i valoració. `examples/sessio-parcial.json` demostra un resum vàlid sense pla ni trams. L’esquema JSON Schema generat és a `docs/schema-v1.json` i també s’inclou en l’OpenAPI privat.
 
+La importació desa la sessió a l’espai de l’esportista autenticat. Els identificadors de sessió i Garmin, els avisos de duplicat i els rebuts dels reintents es resolen dins d’aquell espai. Si dos esportistes importen el mateix JSON, cadascun obté una sessió independent. [Usuaris i permisos](usuaris-i-permisos.md).
+
 ## Sobre de sessió
 
 - `schema_version`: enter `1`.
@@ -12,7 +14,7 @@ El fitxer `examples/sessio-completa.json` inclou pla, objectius, trams vinculats
 - `local_time`: opcional, `HH:MM` o `HH:MM:SS`. No s’inventa una hora quan només es coneix el dia.
 - `occurred_at`: instant amb desplaçament UTC, només si es coneix. `timezone` és aleshores obligatori (p. ex. `Europe/Madrid`). El backend comprova que correspon a la data/hora local, inclosos els canvis d’hora, i el normalitza a UTC.
 - `date_source`: procedència de la data, inclosa una referència inequívoca del xat.
-- `garmin_id`: ID extern opcional i únic. Si ja existeix, la previsualització identifica la sessió canònica a corregir.
+- `garmin_id`: ID extern opcional i únic dins de l’espai esportiu. Si ja existeix, la previsualització identifica la sessió canònica a corregir.
 - `modality`: `treadmill` per defecte, o `outdoor` quan hi ha evidència. Ambdues compten a l’historial.
 - `status`: `completed`, `partial` o `interrupted`.
 - `plan`: objecte o `null` (pla desconegut).

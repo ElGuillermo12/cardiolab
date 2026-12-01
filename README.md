@@ -2,12 +2,12 @@
 
 Registre privat d’entrenaments cardiovasculars, íntegrament en català (`ca-ES`). FastAPI + React/TypeScript + Tailwind CSS + Chart.js + MariaDB, amb una única API i Docker Compose. El xat de projecte coordina el desenvolupament amb Codex. El xat d’entrenament interpreta les dades que li faciliti el propietari, prepara els plans i genera el JSON. CardioLab conserva el pla com a part de cada sessió històrica.
 
-## Funcions de la primera versió
+## Funcions
 
-- Compte únic, sessions privades, perfil inicial, canvi/restabliment de contrasenya i pesatges.
+- Comptes d’administrador, esportista, entrenador i convidat. L’esportista gestiona el seu espai privat i l’entrenador consulta els esportistes assignats. El convidat té accés de lectura a una mostra fictícia persistent. [Rols i permisos](docs/usuaris-i-permisos.md).
 - Registre manual parcial o importació JSON amb captures i CSV en una operació; previsualització, avisos de duplicat, correccions parcials i reintents idempotents.
 - Inici amb última sessió i evolució; historial cronològic/calendari amb filtres; detall amb categories fixes, comparacions segons objectius, mostres temporals i fitxers privats.
-- Exportació individual, del filtre o completa a CSV/JSON. Estadístiques calculades al backend amb cobertura, setmanes sense activitat, trot confirmat, resposta cardíaca comparable, comparació de sessions i evolució del pes.
+- Exportació individual, del filtre o completa a CSV/JSON. Estadístiques calculades al backend amb setmanes sense activitat, trot confirmat, resposta cardíaca comparable, comparació de sessions i evolució del pes.
 - Disseny adaptable, tema clar/fosc persistent, unitats i formats catalans. Els textos aportats per l’usuari es conserven literalment.
 
 No s’inclouen IA, MCP, PWA, temporitzador, sincronització amb Garmin ni lectura automàtica de FIT, CSV o captures. [Origen dels gràfics i de les dades visibles](docs/origen-dades.md), [contracte JSON](docs/contracte-json.md), [criteris estadístics](docs/estadistiques.md) i [estat de verificació](docs/verificacio.md).
@@ -18,13 +18,13 @@ No s’inclouen IA, MCP, PWA, temporitzador, sincronització amb Garmin ni lectu
 
 El codi font és a `frontend/` de la branca `main`. GitHub Actions prepara la branca `production` amb el codi i el frontend compilat a `deploy/web/`. Al VPS, Nginx llegeix aquest directori des d’un muntatge de només lectura.
 
-MariaDB guarda el compte, sessions d’accés, intents de login, pesatges, sessions d’entrenament, metadades d’adjunts i rebuts d’operació. El document normalitzat de cada sessió es desa en una columna JSON amb pla, objectius, trams, resultat i fonts. Els índexs de data i ID Garmin són relacionals. Alembic gestiona les migracions versionades; no es modifica l’esquema amb `create_all` en producció. Els fitxers són blobs per SHA-256 en un volum privat; no hi ha cap ruta estàtica cap als adjunts.
+MariaDB guarda els comptes, els espais esportius, les assignacions, les sessions d’accés, intents de login, pesatges, sessions d’entrenament, metadades d’adjunts i rebuts d’operació. El document normalitzat de cada sessió es desa en una columna JSON amb pla, objectius, trams, resultat i fonts. Els identificadors de sessió i Garmin són únics dins de cada espai esportiu. Alembic gestiona les migracions versionades; no es modifica l’esquema amb `create_all` en producció. Els fitxers són blobs per SHA-256 en un volum privat; no hi ha cap ruta estàtica cap als adjunts.
 
 ## Arrencada a la VM
 
 Requisits: Docker Engine, connector `docker compose` 2.24.4 o posterior, Git i accés de l’usuari a Docker. No cal Node ni Python al sistema per utilitzar Compose. La VM no necessita Traefik ni Fail2Ban.
 
-El bloc següent és per a una instal·lació nova. Si la VM ja té un `.env` o s’hi han executat les proves de CardioLab, conserva les credencials existents i reprèn a partir de `docker compose … config -q`.
+El bloc següent és per a una instal·lació nova. Si ja tens un `.env`, conserva’l. Si els volums contenen dades de la v1, la migració s’atura amb un avís. Per provar la nova fase sense perdre la v1, fes servir una còpia del projecte en un altre directori, un altre `WEB_PORT`, un projecte Compose diferent i dos noms de volum diferents a `compose.yaml`.
 
 ```sh
 cd ~/projectes/cardiolab
@@ -36,10 +36,10 @@ nano .env
 # Assigna els dos valors generats, diferents, a DB_PASSWORD i DB_ROOT_PASSWORD.
 docker compose -f compose.yaml -f compose.dev.yaml config -q
 docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait
-docker compose -f compose.yaml -f compose.dev.yaml exec backend python -m app.admin create-account
+docker compose -f compose.yaml -f compose.dev.yaml exec backend python -m app.admin create-account --role admin
 ```
 
-El comandament demana nom d’usuari, nom, cognoms i contrasenya amb entrada oculta, sense contrasenyes per defecte. Per a proves utilitza un compte fictici. Obre `http://localhost:8080` **a la VM**, inicia la sessió i completa alçada i pes. Si canvies `WEB_PORT` a `.env`, utilitza el mateix port a l’URL. S’accepta aquest origen exacte, no `127.0.0.1` com a alternativa. Els exemples d’`examples/` es poden importar des del formulari. No es carreguen dades de mostra automàticament.
+L’ordre demana nom d’usuari, nom, cognoms i una contrasenya amb entrada oculta. Obre `http://localhost:8080` **a la VM**, entra com a administrador i crea un esportista fictici a **Usuaris**. L’esportista completa l’alçada i el pes al primer accés. Si canvies `WEB_PORT` a `.env`, utilitza el mateix port amb `localhost`. Els exemples d’`examples/` es poden importar al compte d’esportista. La mostra del convidat s’inicialitza automàticament en el seu propi espai.
 
 Amb Compose en marxa, edita i desa els fitxers de `frontend/`. Vite aplica els canvis al navegador o recarrega la pàgina quan cal. Un `git pull --ff-only origin main` actua igual quan actualitza aquests fitxers. Si canvia `package-lock.json`, reinicia només `web` amb `docker compose -f compose.yaml -f compose.dev.yaml restart web` perquè Vite carregui les noves dependències.
 
@@ -51,15 +51,19 @@ docker compose -f compose.yaml -f compose.dev.yaml logs --tail=40 backend
 
 Si hi apareix `1045 Access denied for user 'cardiolab'`, recupera els valors de `DB_PASSWORD` i `DB_ROOT_PASSWORD` amb què es va inicialitzar el volum i torna a executar `up -d --build --wait`. MariaDB aplica els valors inicials només quan el volum és buit. Si has perdut els valors originals, conserva el volum i fes una còpia abans de restablir les credencials de MariaDB.
 
-Executa `create-account` quan el backend estigui saludable. Si ja hi ha un compte a la base de dades, utilitza el nom d’usuari d’aquell compte. Pots canviar-ne la contrasenya de manera interactiva amb aquesta ordre.
+Pots restablir la contrasenya de qualsevol compte de manera interactiva.
 
 ```sh
-docker compose -f compose.yaml -f compose.dev.yaml exec backend python -m app.admin reset-password
+docker compose -f compose.yaml -f compose.dev.yaml exec backend python -m app.admin reset-password nom-dusuari
 ```
 
-## Instal·lació al VPS existent
+## Instal·lació neta al VPS
 
-El propietari executa aquests passos al VPS Debian 13. No s’instal·la ni es modifica Traefik. Es pressuposen Docker, Compose, Git, DNS `cardiolab.gserrat.cat` i la xarxa externa `proxy`. Traefik ha de tenir `websecure` i el resolutor `myresolver` ja configurats.
+Executa aquests passos al VPS Debian 13 amb Docker, Compose i Git. Cal que el DNS de `cardiolab.gserrat.cat` apunti al VPS i que Traefik ja tingui la xarxa externa `proxy`, el punt d’entrada `websecure` i el resolutor `myresolver`.
+
+### Si CardioLab encara no és al VPS
+
+Clona la branca de producció i prepara les credencials locals.
 
 ```sh
 cd ~
@@ -84,17 +88,46 @@ COOKIE_SECURE=true
 
 `WEB_PORT=8080` només s’utilitza a la VM amb `compose.dev.yaml`. Al VPS pots treure aquesta línia del `.env`. Traefik rep el trànsit HTTPS al seu port 443 i el passa al port 80 intern de Nginx per la xarxa `proxy`.
 
+### Si ja hi ha CardioLab v1 al VPS
+
+La fase d’usuaris requereix volums nets. **La reinstal·lació esborra els comptes, les sessions d’accés, els entrenaments, els pesatges i els adjunts de la v1.** Fes la còpia abans de baixar el codi nou. El bloc treballa amb el projecte `cardiolab` i elimina explícitament els volums `cardiolab_database` i `cardiolab_attachments`. Es conserven el fitxer `.env`, la còpia, el domini, Traefik, la xarxa `proxy` i els altres serveis i volums del VPS.
+
 ```sh
 cd ~/cardiolab
-docker compose -f compose.yaml -f compose.prod.yaml config -q
-docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait
-docker compose -f compose.yaml -f compose.prod.yaml exec backend python -m app.admin create-account
-docker compose -f compose.yaml -f compose.prod.yaml ps
+git status --short --branch
+docker volume inspect cardiolab_database cardiolab_attachments --format '{{.Name}} {{index .Labels "com.docker.compose.project"}}'
 ```
 
-Crea el compte de Guillem interactiu. Obre `https://cardiolab.gserrat.cat`, comprova el certificat, inicia sessió i completa el perfil. No hi ha registre públic. Només `web` és a `proxy`; MariaDB i backend només són a la xarxa interna. No es publica cap port de CardioLab a l’amfitrió en producció.
+Segueix amb el bloc següent després de comprovar que ets a la branca `production`, que has resolt qualsevol canvi local i que els dos volums pertanyen al projecte `cardiolab`. En recuperar la v1, fes servir el commit i la parella BD + adjunts de la còpia.
 
-La base de dades es crea i les migracions s’executen abans d’arrencar l’API. El nom i els volums són estables encara que canviï el nom del directori. No executis dues instal·lacions de CardioLab amb aquests mateixos volums.
+```sh
+(
+  set -e
+  [ "$(git branch --show-current)" = production ]
+  sh scripts/backup.sh --keep-stopped "backups/abans-usuaris-$(date +%Y%m%d-%H%M%S)"
+  git pull --ff-only
+  test -f backend/migrations/versions/003_spaces.py
+  docker compose -p cardiolab -f compose.yaml -f compose.prod.yaml config -q
+  docker compose -p cardiolab -f compose.yaml -f compose.prod.yaml down
+  docker volume rm cardiolab_database cardiolab_attachments
+)
+```
+
+### Arrenca CardioLab i crea el primer administrador
+
+```sh
+cd ~/cardiolab
+(
+  set -e
+  docker compose -p cardiolab -f compose.yaml -f compose.prod.yaml config -q
+  docker compose -p cardiolab -f compose.yaml -f compose.prod.yaml up -d --build --wait
+  docker compose -p cardiolab -f compose.yaml -f compose.prod.yaml exec backend python -m app.admin create-account --role admin
+  docker compose -p cardiolab -f compose.yaml -f compose.prod.yaml ps
+  curl -fsS https://cardiolab.gserrat.cat/api/health
+)
+```
+
+El backend aplica les migracions amb Alembic abans que l’API doni servei. El backend prepara la mostra durant la primera arrencada saludable, abans que es creï cap convidat. Entra a CardioLab des del domini públic i comprova que l’administrador veu **Usuaris** amb les tres seccions. Crea el teu compte d’esportista des d’allà, torna a entrar amb aquest compte i completa el perfil. Pots crear un convidat per comprovar les dades fictícies, el gràfic de pes i la descàrrega de l’adjunt de mostra. A producció, Traefik arriba a Nginx per `proxy` i MariaDB i l’API són a la xarxa privada.
 
 ## Administració habitual
 
@@ -106,13 +139,15 @@ Executa aquestes ordres des de `~/cardiolab` al VPS.
 | Veure l’estat dels contenidors | `docker compose -f compose.yaml -f compose.prod.yaml ps` |
 | Consultar els darrers registres de l’API | `docker compose -f compose.yaml -f compose.prod.yaml logs --tail=80 backend` |
 | Fer una còpia de seguretat de la base de dades i els adjunts | `sh scripts/backup.sh` |
-| Restablir la contrasenya si s’ha perdut l’accés | `docker compose -f compose.yaml -f compose.prod.yaml exec backend python -m app.admin reset-password` |
+| Restablir la contrasenya si s’ha perdut l’accés | `docker compose -f compose.yaml -f compose.prod.yaml exec backend python -m app.admin reset-password nom-dusuari` |
 
-Si tens la contrasenya actual, la pots canviar al web des de **Dades d’usuari → Canvia la contrasenya**. El restabliment per consola tanca totes les sessions obertes.
+Un esportista pot canviar la contrasenya des de **Dades d’usuari → Canvia la contrasenya**. A **Usuaris** es poden restablir les contrasenyes d’esportistes, entrenadors i convidats. La consola pot restablir la de qualsevol compte i és l’única via per a administradors. Cada restabliment tanca les sessions del compte afectat.
 
 El web i l’API queden aturats mentre es fa la còpia. Consulta els [passos de còpia i restauració](#còpies-i-restauració-coherent) si has de recuperar dades i el [procediment d’actualització](#actualització-conservant-bd-i-adjunts) si la versió inclou canvis a l’API, la base de dades o els contenidors.
 
 ## Actualització conservant BD i adjunts
+
+El pas de la v1 de compte únic a la fase d’usuaris segueix la [reinstal·lació neta](#si-ja-hi-ha-cardiolab-v1-al-vps). A les versions posteriors, conserva els volums de la base de dades i dels adjunts.
 
 ### Canvis només a la interfície
 
@@ -189,14 +224,14 @@ Després de solucionar la incidència, torna a `git switch production` al VPS o 
 
 ## Administració i seguretat
 
-Restablir la contrasenya invalida totes les sessions anteriors:
+El restabliment per consola invalida les sessions del compte indicat.
 
 ```sh
 cd ~/cardiolab
-sh scripts/compose.sh exec backend python -m app.admin reset-password
+sh scripts/compose.sh exec backend python -m app.admin reset-password nom-dusuari
 ```
 
-La UI també permet canviar-la amb la contrasenya actual. Mínim 12 caràcters, Argon2id, galeta HttpOnly/SameSite Strict amb caducitat de 12 hores i Secure forçat al VPS. Les escriptures necessiten `Origin` correcte i `X-CSRF-Token`; el login també comprova l’origen. Els endpoints de dades, exports, documentació i adjunts exigeixen sessió. Les càrregues es validen abans de persistir. CSV/JSON es lliuren com a descàrrega; les imatges privades només es mostren després d’autoritzar la petició.
+L’esportista també pot canviar-la amb la contrasenya actual des del web. Mínim 12 caràcters, Argon2id, galeta HttpOnly/SameSite Strict amb caducitat de 12 hores i Secure forçat al VPS. Les escriptures necessiten `Origin` correcte i `X-CSRF-Token`; el login també comprova l’origen. Els endpoints de dades, exports, documentació i adjunts exigeixen sessió. Les càrregues es validen abans de persistir. CSV/JSON es lliuren com a descàrrega; les imatges privades només es mostren després d’autoritzar la petició.
 
 La limitació d’intents persisteix a MariaDB: 5 intents fallits per IP en 15 minuts, amb límit global de 30. Els logs identifiquen `auth_failed ip=...` i `auth_rate_limit ip=...` sense usuari, contrasenya, galeta ni contingut de sessions. No comparteixis `.env` ni la sortida expandida de `docker compose config` (usa `config -q`).
 
@@ -249,17 +284,20 @@ python3 scripts/verify-compose.py
 
 Les proves unitàries/integració utilitzen SQLite temporal i fitxers ficticis; això no substitueix la verificació amb MariaDB/Compose. La producció sempre utilitza MariaDB. A l’entorn local de proves, una SQLite temporal sense dades reals és només un suport de test.
 
-Per executar el frontend local amb backend local, configura `APP_ORIGIN=http://localhost:5173` i `DATABASE_URL` cap a una BD de proves, aplica `alembic upgrade head` des de `backend/`, crea el compte amb `python -m app.admin create-account` i arrenca `uvicorn app.main:app --host 127.0.0.1 --port 8000`; després `npm --prefix frontend run dev -- --host localhost`.
+Per executar el frontend local amb backend local, configura `APP_ORIGIN=http://localhost:5173` i `DATABASE_URL` cap a una BD de proves, aplica `alembic upgrade head` des de `backend/`, crea un administrador amb `python -m app.admin create-account --role admin` i arrenca `uvicorn app.main:app --host 127.0.0.1 --port 8000`. Des de l’arrel del repositori arrenca `npm --prefix frontend run dev -- --host localhost`.
 
-La carpeta de traspàs personal `md/CardioLab_traspaso_ChatGPT_Work.md` es conserva només localment i està exclosa de Git. L’especificació de desenvolupament sí que es versiona. No s’han d’afegir entrenaments reals, exportacions, credencials, backups ni adjunts al repositori.
+El fitxer de traspàs personal `md/CardioLab_traspaso_ChatGPT_Work.md` es conserva localment. L’especificació original de la v1 està versionada i els permisos vigents es descriuen a la [documentació d’usuaris](docs/usuaris-i-permisos.md). No s’han d’afegir entrenaments reals, exportacions, credencials, backups ni adjunts al repositori.
 
-Proves de navegador (només amb un compte fictici `prova` a la base de dades de prova, sense dades personals):
+Proves de navegador sobre una base de dades de prova. Crea un administrador fictici amb la consola del backend. Crea l’esportista fictici `prova` des de **Usuaris**, deixa-li el perfil pendent i deixa lliure el compte de convidat perquè el test el pugui crear.
 
 ```sh
 # Amb el backend i Vite locals ja arrencats com s’indica més amunt:
 npm --prefix frontend exec -- playwright install chromium
-ALLOW_SYNTHETIC_TESTS=yes SYNTHETIC_PASSWORD='la-contrasenya-ficticia-del-compte' \
+ALLOW_SYNTHETIC_TESTS=yes \
+  SYNTHETIC_PASSWORD='contrasenya-ficticia-de-prova' \
+  CARDIOLAB_ADMIN_USERNAME='admin-prova' \
+  CARDIOLAB_ADMIN_PASSWORD='contrasenya-ficticia-de-l-admin' \
   sh scripts/test-browser.sh
 ```
 
-Per a la primera execució el compte pot estar sense inicialitzar: el test completa el perfil amb mesures fictícies. La bateria importa els exemples, edita una sessió, registra i elimina una sessió manual, registra un pesatge i comprova descàrrega, calendari, gràfics, clar/fosc i absència de desbordament a 390 px. Les proves no s’han d’executar contra el VPS ni contra un compte amb dades reals. Si es prova Compose local en lloc de Vite, defineix `CARDIOLAB_TEST_URL=http://localhost:8080`.
+Per a la primera execució el compte pot estar sense inicialitzar: el test completa el perfil amb mesures fictícies. La bateria comprova la regressió esportiva, el tauler d’usuaris, la vista de l’entrenador i el convidat. Els escenaris de permisos requereixen les dues variables `CARDIOLAB_ADMIN_*`. Les proves no s’han d’executar contra el VPS ni contra un compte amb dades reals. Si es prova Compose local en lloc de Vite, defineix `CARDIOLAB_TEST_URL=http://localhost:8080`.
