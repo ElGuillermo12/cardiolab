@@ -1140,6 +1140,23 @@ td a {
 .assignment-picker {
   min-width: 12rem;
 }
+.assignment-picker > label {
+  margin-bottom: 0.3rem;
+}
+.athlete-search {
+  position: relative;
+}
+.athlete-search > svg {
+  position: absolute;
+  top: 50%;
+  left: 0.75rem;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.athlete-search input {
+  padding-left: 2.25rem;
+}
 .athlete-suggestions,
 .assigned-athletes {
   display: grid;
@@ -1152,6 +1169,15 @@ td a {
   text-align: left;
   overflow-wrap: anywhere;
 }
+.assigned-athletes-section {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+  margin-top: 0.75rem;
+}
+.assigned-athletes-section h3 {
+  margin: 0;
+  font-size: 0.95rem;
+}
 .assigned-athletes li {
   display: flex;
   align-items: center;
@@ -1159,6 +1185,9 @@ td a {
   gap: 0.35rem;
   padding: 0.25rem 0.5rem;
   overflow-wrap: anywhere;
+  border-color: color-mix(in srgb, var(--green) 40%, var(--line));
+  background: color-mix(in srgb, var(--green) 9%, var(--panel));
+  box-shadow: none;
 }
 .assigned-athletes button {
   flex-shrink: 0;

@@ -1,5 +1,5 @@
-import { useCallback, useState } from "react";
-import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
+import { useCallback, useId, useState } from "react";
+import { Check, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { api } from "./data";
 import { ErrorBox, Heading, Loading, useLoad } from "./ui";
 
@@ -35,6 +35,8 @@ function AthletePicker({ athletes, ids, disabled, update }: {
   update: (ids: number[]) => void;
 }) {
   const [search, setSearch] = useState("");
+  const searchId = useId();
+  const assignedTitle = useId();
   const query = search.trim().toLocaleLowerCase("ca");
   const suggestion = (athlete: ManagedUser) => `${nameOf(athlete)} (${athlete.username})`;
   const matching = athletes
@@ -44,34 +46,41 @@ function AthletePicker({ athletes, ids, disabled, update }: {
 
   return (
     <div className="assignment-picker">
-      <input type="search" aria-label="Cerca esportistes" placeholder="Cerca esportistes" value={search}
-        disabled={disabled} onChange={(event) => setSearch(event.target.value)} />
+      <label htmlFor={searchId}>Cerca esportistes</label>
+      <div className="athlete-search">
+        <Search size={16} aria-hidden="true" />
+        <input id={searchId} type="search" placeholder="Nom o nom d’usuari" value={search}
+          disabled={disabled} onChange={(event) => setSearch(event.target.value)} />
+      </div>
       {matching.length ? (
         <ul className="athlete-suggestions" aria-label="Suggeriments d’esportistes">
           {matching.map((athlete) => (
             <li key={athlete.id}>
-              <button type="button" className="secondary" disabled={disabled}
+              <button type="button" className="text-button" disabled={disabled}
                 onClick={() => { update([...ids, athlete.id]); setSearch(""); }}>
-                {suggestion(athlete)}
+                <Plus size={16} aria-hidden="true" /> {suggestion(athlete)}
               </button>
             </li>
           ))}
         </ul>
       ) : <p className="small muted">Cap esportista disponible amb aquesta cerca.</p>}
-      {ids.length > 0 && (
-        <ul className="assigned-athletes" aria-label="Esportistes assignats">
-          {athletes.filter((athlete) => ids.includes(athlete.id)).map((athlete) => (
-            <li className="panel" key={athlete.id}>
-              <span>{suggestion(athlete)}</span>
-              <button type="button" className="icon-button cancel-edit" disabled={disabled}
-                aria-label={`Retira ${suggestion(athlete)}`}
-                onClick={() => update(ids.filter((id) => id !== athlete.id))}>
-                <X size={16} aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="assigned-athletes-section">
+        <h3 id={assignedTitle}>Usuaris entrenats</h3>
+        {ids.length > 0 ? (
+          <ul className="assigned-athletes" aria-labelledby={assignedTitle}>
+            {athletes.filter((athlete) => ids.includes(athlete.id)).map((athlete) => (
+              <li className="panel" key={athlete.id}>
+                <span>{suggestion(athlete)}</span>
+                <button type="button" className="icon-button cancel-edit" disabled={disabled}
+                  aria-label={`Retira ${suggestion(athlete)}`}
+                  onClick={() => update(ids.filter((id) => id !== athlete.id))}>
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="small muted">Encara no hi ha cap usuari entrenat.</p>}
+      </div>
     </div>
   );
 }
