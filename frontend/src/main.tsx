@@ -16,7 +16,7 @@ import { api, ApiError, setCsrf, go } from "./data";
 import { Empty, ErrorBox, Loading, useLoad } from "./ui";
 import { Home, History, Detail } from "./sessions";
 import { Editor } from "./editor";
-import { Statistics, Profile } from "./personal";
+import { Statistics, Profile, CoachProfile, type SportProfile } from "./personal";
 import { SportContext } from "./sport";
 import { Users } from "./users";
 import "./style.css";
@@ -31,6 +31,9 @@ const nameOf = (person: Person) =>
   [person.first_name, person.last_name].filter(Boolean).join(" ") || person.username;
 
 function Sports({ user, path, refresh }: { user: Identity; path: string; refresh: () => void }) {
+  if (user.role === "coach" && path === "/profile") {
+    return <CoachProfile refresh={refresh} />;
+  }
   return user.role === "athlete" ? (
     !user.initialized ? <Profile user={user} refresh={refresh} initial />
     : path === "/profile" ? <Profile user={user} refresh={refresh} />
@@ -43,7 +46,7 @@ function Sports({ user, path, refresh }: { user: Identity; path: string; refresh
 }
 
 function ReadOnlySports({ path, refresh }: { path: string; refresh: () => void }) {
-  const { data: profile, error } = useLoad<any>("/sport-profile");
+  const { data: profile, error } = useLoad<SportProfile>("/sport-profile");
   if (!profile) return error ? <ErrorBox text={error} /> : <Loading />;
   if (path === "/profile" || path === "/register" || path.endsWith("/edit")) {
     return <Empty title="Accés de només lectura">Utilitza el menú per consultar les dades esportives.</Empty>;
@@ -220,11 +223,13 @@ function App() {
   const roster = user.athletes ?? [];
   const athlete = linked ?? roster.find((item) => item.id === selected) ?? roster[0];
   const unavailableLink = linkedId !== null && !linked;
-  const current = path.startsWith("/stats")
-    ? "stats"
-    : path.startsWith("/workouts")
-      ? "workouts"
-      : "home";
+  const current = path === "/profile"
+    ? "profile"
+    : path.startsWith("/stats")
+      ? "stats"
+      : path.startsWith("/workouts")
+        ? "workouts"
+        : "home";
   return (
     <>
       <a href="#main" className="skip-link">
@@ -283,11 +288,12 @@ function App() {
             </details>
           </div>
         </div>
-        <nav className="main-nav" aria-label="Navegació principal">
+        <nav className={isCoach && athlete ? "main-nav coach-nav" : "main-nav"} aria-label="Navegació principal">
           {(isAdmin ? [["/users", "users", "Usuaris", UsersRound]] : [
             ["/", "home", "Inici", LayoutDashboard],
             ["/workouts", "workouts", "Entrenaments", CalendarDays],
             ["/stats", "stats", "Estadístiques", ChartNoAxesCombined],
+            ...(isCoach && athlete ? [["/profile", "profile", "Perfil esportiu", UserRound]] : []),
           ]).map(([path, key, label, Icon]: any) => (
             <a
               key={key}

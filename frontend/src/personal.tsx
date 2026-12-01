@@ -17,6 +17,41 @@ import { Heading, ErrorBox, Loading, Stat, Plot, useLoad, Empty } from "./ui";
 import { PeriodFilters } from "./sessions";
 import { ProfileWeightHistory, WeightHistory } from "./weight-history";
 import { useSport, workoutPath } from "./sport";
+
+export type SportProfile = {
+  first_name: string;
+  last_name: string;
+  height_cm: number | null;
+  last_weight: { kg: number; date: string } | null;
+  sample_date: string | null;
+};
+
+export function CoachProfile({ refresh }: { refresh: () => void }) {
+  const { data: profile, error } = useLoad<SportProfile>("/sport-profile");
+  if (!profile) return error ? <ErrorBox text={error} /> : <Loading />;
+  const name = [profile.first_name, profile.last_name].filter(Boolean).join(" ");
+  const { height_cm, last_weight } = profile;
+  return (
+    <>
+      <Heading title="Perfil esportiu" description={name || "Nom i cognoms pendents"} />
+      <div className="two-col">
+        <Stat
+          label="Alçada"
+          value={height_cm === null ? "No registrada" : fmt(height_cm)}
+          unit={height_cm === null ? undefined : "cm"}
+        />
+        <Stat
+          label="Pes actual"
+          value={last_weight ? fmt(last_weight.kg) : "No registrat"}
+          unit={last_weight ? "kg" : undefined}
+          note={last_weight ? dateFmt(last_weight.date) : undefined}
+        />
+      </div>
+      <ProfileWeightHistory refresh={refresh} />
+    </>
+  );
+}
+
 export function Profile({
   user,
   refresh,

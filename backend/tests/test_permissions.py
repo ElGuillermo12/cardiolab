@@ -1,6 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -298,6 +299,48 @@ def test_coach_assignments_revocation_and_role_changes(logged):
         assert logged.get(endpoint).content == CSV
         assert c2.get("/api/workouts", params=scope_a).status_code == 404
         assert back.json()["athlete_ids"] == []
+
+
+@pytest.mark.parametrize("retire_athlete", ["role", "delete"])
+def test_withdrawing_athlete_assignments_invalidates_stale_coach_edits(retire_athlete):
+    with ExitStack() as stack:
+        administrator, _ = admin(stack)
+        other_admin, _ = admin(stack, "admin-segon")
+        athlete = add(administrator, "atleta-retirat")
+        remaining = add(administrator, "atleta-actiu")
+        coach = add(
+            administrator, "entrenador", "coach", (athlete["id"], remaining["id"])
+        )
+        second_coach = add(administrator, "segon-entrenador", "coach", (athlete["id"],))
+        unaffected = add(administrator, "sense-canvis", "coach", (remaining["id"],))
+
+        if retire_athlete == "role":
+            changed = edit(other_admin, athlete, role="coach")
+            assert changed.status_code == 200, changed.text
+            restored = edit(other_admin, changed.json(), role="athlete")
+            assert restored.status_code == 200, restored.text
+        else:
+            assert remove(other_admin, athlete).status_code == 200
+
+        stale = edit(administrator, coach, username="canvi-antic")
+        assert stale.status_code == 409, stale.text
+        assert "Recarrega el llistat" in stale.json()["detail"]
+        rows = {row["id"]: row for row in administrator.get("/api/users").json()}
+        assert rows[coach["id"]] == {
+            **coach,
+            "revision": coach["revision"] + 1,
+            "athlete_ids": [remaining["id"]],
+        }
+        assert rows[second_coach["id"]] == {
+            **second_coach,
+            "revision": second_coach["revision"] + 1,
+            "athlete_ids": [],
+        }
+        assert rows[unaffected["id"]] == unaffected
+        assert (
+            edit(administrator, rows[coach["id"]], username="canvi-revisat").status_code
+            == 200
+        )
 
 
 def test_concurrent_guest_and_persistent_sample():

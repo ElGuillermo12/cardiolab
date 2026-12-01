@@ -40,12 +40,16 @@ async function addUser(page: Page, label: string, username: string, name?: strin
   await expect(page.getByRole("button", { name: `Edita ${username}` })).toBeVisible();
 }
 
-async function finishAndRegister(athlete: Page, kg: string, objective: string) {
+async function completeProfile(athlete: Page, kg: string, height = "175") {
   await expect(athlete.getByRole("heading", { name: "Completa el teu perfil" })).toBeVisible();
-  await athlete.getByLabel("Alçada (cm)", { exact: true }).fill("175");
+  await athlete.getByLabel("Alçada (cm)", { exact: true }).fill(height);
   await athlete.getByLabel("Pes inicial (kg)", { exact: true }).fill(kg);
   await athlete.getByRole("button", { name: "Desa i comença" }).click();
   await expect(athlete.getByRole("heading", { name: "Últim entrenament" })).toBeVisible();
+}
+
+async function finishAndRegister(athlete: Page, kg: string, objective: string) {
+  await completeProfile(athlete, kg);
   const response = await athlete.request.post("/api/workouts", {
     headers: await csrfHeaders(athlete),
     multipart: {
@@ -144,6 +148,75 @@ test("tauler, primera entrada de dos esportistes i canvi i revocació de l’ent
   await expect(active.locator("option")).toHaveCount(1);
   await expect(view.getByRole("heading", { name: "Aquest entrenament no està disponible" })).toBeVisible();
   await expect(view.getByText("Sessió exclusiva de l’Anna")).toHaveCount(0);
+  await view.close();
+  await athleteA.close();
+  await athleteB.close();
+});
+
+test("perfil esportiu de l’entrenador, canvi de dades i revocació", async ({ page, browser, baseURL }) => {
+  const tag = randomUUID().slice(0, 7);
+  const a = `perfil-a-${tag}`, b = `perfil-b-${tag}`, coach = `perfil-coach-${tag}`;
+  await signIn(page, adminName!, adminPassword!);
+  await addUser(page, "Afegir esportista", a, "Abril");
+  await addUser(page, "Afegir esportista", b, "Biel");
+  await addUser(page, "Afegir entrenador", coach, "Clara", a);
+  await page.getByRole("button", { name: `Edita ${coach}` }).click();
+  await page.getByText("Esportistes assignats (1)", { exact: true }).click();
+  await page.getByLabel("Cerca esportistes").fill(b);
+  await page.getByRole("checkbox", { name: new RegExp(b) }).check();
+  await page.getByRole("button", { name: "Desa els canvis" }).click();
+  await expect(page.getByRole("row").filter({ hasText: coach })).toContainText(b);
+
+  const athleteA = await signInSeparately(browser, a, baseURL!);
+  const athleteB = await signInSeparately(browser, b, baseURL!);
+  await completeProfile(athleteA, "61", "164");
+  await completeProfile(athleteB, "78", "182");
+  const bId = (await (await athleteB.request.get("/api/me")).json()).id;
+  const earlierWeight = await athleteB.request.post("/api/weights", {
+    headers: await csrfHeaders(athleteB),
+    data: { id: "pes-anterior-fictici", date: "2026-10-15", kg: 80 },
+  });
+  expect(earlierWeight.ok(), await earlierWeight.text()).toBeTruthy();
+
+  const view = await signInSeparately(browser, coach, baseURL!);
+  await view.setViewportSize({ width: 390, height: 844 });
+  const active = view.getByLabel("Entrenant");
+  const main = view.getByRole("main");
+  const profileLink = view.getByRole("link", { name: "Perfil esportiu", exact: true });
+  await profileLink.click();
+  await expect(profileLink).toHaveAttribute("aria-current", "page");
+  await expect(main.getByRole("heading", { name: "Perfil esportiu" })).toBeVisible();
+  await expect(main.getByText("Abril Fictici", { exact: true })).toBeVisible();
+  await expect(main.getByText("164 cm", { exact: true })).toBeVisible();
+  await expect(main.getByText("61 kg", { exact: true })).toBeVisible();
+  await expect(main.getByText(/· 61 kg$/)).toBeVisible();
+
+  await active.selectOption(String(bId));
+  await expect(view).toHaveURL(/#\/profile$/);
+  await expect(main.getByText("Biel Fictici", { exact: true })).toBeVisible();
+  await expect(main.getByText("182 cm", { exact: true })).toBeVisible();
+  await expect(main.getByText("78 kg", { exact: true })).toBeVisible();
+  await expect(main.getByText(/· 78 kg$/)).toBeVisible();
+  await expect(main.getByText(/· 80 kg$/)).toBeVisible();
+  await expect(main.getByText(/61 kg/)).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /Desa les dades|Registra el pes|Corregeix|Suprimeix/ })).toHaveCount(0);
+  await expect(view.getByRole("link", { name: "Dades d’usuari" })).toHaveCount(0);
+  expect(await view.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await page.getByRole("button", { name: `Edita ${coach}` }).click();
+  await page.getByText("Esportistes assignats (2)", { exact: true }).click();
+  await page.getByLabel("Cerca esportistes").fill(b);
+  await page.getByRole("checkbox", { name: new RegExp(b) }).uncheck();
+  await page.getByRole("button", { name: "Desa els canvis" }).click();
+  await expect(page.getByRole("button", { name: `Edita ${coach}` })).toBeVisible();
+  for (const resource of ["/api/sport-profile", "/api/weights"]) {
+    expect((await view.request.get(`${resource}?athlete_id=${bId}`)).status()).toBe(404);
+  }
+  await view.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(active.locator("option")).toHaveCount(1);
+  await expect(main.getByText("Abril Fictici", { exact: true })).toBeVisible();
+  await expect(main.getByText(/Biel Fictici|78 kg|80 kg|182 cm/)).toHaveCount(0);
+  await expect(main.getByText(/· 61 kg$/)).toBeVisible();
   await view.close();
   await athleteA.close();
   await athleteB.close();

@@ -2,6 +2,12 @@
 
 Les comprovacions de la VM utilitzen dades fictícies. Les comprovacions específiques del VPS corresponen al propietari.
 
+## Revisions d’assignacions i perfil esportiu
+
+- **33 proves de backend superades.** Les noves regressions comproven que la baixa o el canvi de rol d’un esportista invalida els esborranys oberts dels entrenadors afectats. Les peticions amb una revisió antiga retornen `409`, fins i tot si l’esportista recupera el seu rol. També s’ha verificat amb dos administradors a MariaDB.
+- **Sis fluxos Playwright superats** amb Chromium, Vite i MariaDB. El flux nou comprova el perfil i l’historial de pes en canviar l’esportista a **Entrenant**, l’absència de controls d’edició i la revocació amb el perfil obert. El perfil s’ha comprovat a 390 px.
+- Compilació de producció amb TypeScript i Vite superada.
+
 ## Usuaris i permisos (1 de desembre de 2026)
 
 ### Backend amb SQLite
