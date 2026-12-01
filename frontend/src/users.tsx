@@ -35,29 +35,44 @@ function AthletePicker({ athletes, ids, disabled, update }: {
   update: (ids: number[]) => void;
 }) {
   const [search, setSearch] = useState("");
-  const matching = athletes.filter((athlete) =>
-    `${nameOf(athlete)} ${athlete.username}`.toLocaleLowerCase("ca").includes(search.toLocaleLowerCase("ca")),
-  );
+  const query = search.trim().toLocaleLowerCase("ca");
+  const suggestion = (athlete: ManagedUser) => `${nameOf(athlete)} (${athlete.username})`;
+  const matching = athletes
+    .filter((athlete) => !ids.includes(athlete.id) && suggestion(athlete).toLocaleLowerCase("ca").includes(query))
+    .sort((a, b) => b.id - a.id)
+    .slice(0, 3);
+
   return (
-    <details className="assignment-picker">
-      <summary>Esportistes assignats ({ids.length})</summary>
-      <label>
-        Cerca esportistes
-        <input value={search} onChange={(event) => setSearch(event.target.value)} />
-      </label>
-      {matching.length ? matching.map((athlete) => (
-        <label key={athlete.id} className="check-label">
-          <input
-            type="checkbox"
-            checked={ids.includes(athlete.id)}
-            disabled={disabled}
-            onChange={(event) => update(event.target.checked
-              ? [...ids, athlete.id] : ids.filter((id) => id !== athlete.id))}
-          />
-          {nameOf(athlete)} ({athlete.username})
-        </label>
-      )) : <p className="small muted">Cap esportista disponible amb aquesta cerca.</p>}
-    </details>
+    <div className="assignment-picker">
+      <input type="search" aria-label="Cerca esportistes" placeholder="Cerca esportistes" value={search}
+        disabled={disabled} onChange={(event) => setSearch(event.target.value)} />
+      {matching.length ? (
+        <ul className="athlete-suggestions" aria-label="Suggeriments d’esportistes">
+          {matching.map((athlete) => (
+            <li key={athlete.id}>
+              <button type="button" className="secondary" disabled={disabled}
+                onClick={() => { update([...ids, athlete.id]); setSearch(""); }}>
+                {suggestion(athlete)}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="small muted">Cap esportista disponible amb aquesta cerca.</p>}
+      {ids.length > 0 && (
+        <ul className="assigned-athletes" aria-label="Esportistes assignats">
+          {athletes.filter((athlete) => ids.includes(athlete.id)).map((athlete) => (
+            <li className="panel" key={athlete.id}>
+              <span>{suggestion(athlete)}</span>
+              <button type="button" className="icon-button cancel-edit" disabled={disabled}
+                aria-label={`Retira ${suggestion(athlete)}`}
+                onClick={() => update(ids.filter((id) => id !== athlete.id))}>
+                <X size={16} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

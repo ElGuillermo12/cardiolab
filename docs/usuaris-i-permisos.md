@@ -13,7 +13,7 @@ Tots els comptes entren pel mateix formulari. El servidor aplica el rol i les as
 
 El compte autenticat i l’espai que consulta tenen identificadors diferents. Els perfils esportius, pesatges, entrenaments i operacions d’importació són de l’espai. Els adjunts pertanyen a un entrenament dins del seu espai. Un canvi de nom d’usuari conserva la propietat de totes les dades.
 
-Els entrenadors trien un esportista al desplegable **Entrenant**. A **Perfil esportiu** poden consultar-ne el nom i cognoms, l’alçada, el pes actual i l’historial de pesatges. La pantalla és de només lectura i segueix l’esportista seleccionat. Diversos entrenadors poden consultar el mateix esportista. Les assignacions retirades deixen de donar accés a partir de la següent consulta. Un enllaç de detall, exportació o adjunt passa per la mateixa comprovació.
+Els entrenadors trien un esportista al desplegable **Entrenant a**. A **Perfil esportiu** poden consultar-ne el nom i cognoms, l’alçada, el pes actual i l’historial de pesatges. La pantalla és de només lectura i segueix l’esportista seleccionat. Diversos entrenadors poden consultar el mateix esportista. Les assignacions retirades deixen de donar accés a partir de la següent consulta. Un enllaç de detall, exportació o adjunt passa per la mateixa comprovació.
 
 A partir del tauler es pot passar d’esportista a entrenador i viceversa. El compte conserva les seves dades esportives privades. En deixar de ser entrenador se’n retiren les assignacions sortints. Quan un esportista canvia de rol o se suprimeix, es retiren les seves assignacions i s’actualitza la revisió dels entrenadors afectats dins de la mateixa transacció. Si un administrador tenia oberta una d’aquestes files, el tauler li demana que recarregui el llistat. Les assignacions noves es fan explícitament.
 
@@ -21,7 +21,7 @@ A partir del tauler es pot passar d’esportista a entrenador i viceversa. El co
 
 El botó **Afegir** obre el formulari d’alta en una finestra modal amb el rol de la secció. Si hi ha un error en crear el compte, el formulari mostra l’error i conserva els camps. Per editar un compte existent, el ✓ desa la fila i la ✕ descarta l’esborrany.
 
-El tauler permet editar el nom i els cognoms d’esportistes, entrenadors i convidats. La columna **Esportistes assignats** apareix a **Entrenadors**. En canviar un esportista a entrenador, les assignacions es poden triar abans de desar el canvi de rol.
+El tauler permet editar el nom i els cognoms d’esportistes, entrenadors i convidats. La columna **Esportistes assignats** apareix a **Entrenadors**. En afegir o editar un entrenador, el cercador mostra fins a tres esportistes disponibles. Amb la cerca buida mostra els comptes més recents. Tria un resultat per afegir-lo i fes servir la ✕ de la seva targeta per retirar-lo. En canviar un esportista a entrenador, les assignacions es poden triar abans de desar el canvi de rol.
 
 Els noms d’usuari es normalitzen a minúscules i admeten lletres sense accents, números, punts, guions i guions baixos. El restabliment de contrasenya invalida totes les sessions del compte afectat. En eliminar un compte es retiren les seves sessions, assignacions, espai privat i metadades. Si diversos espais fan servir el mateix fitxer físic, el fitxer continua disponible per a les referències que es conserven. La neteja d’adjunts orfes es fa amb el backend aturat. [Ordres de neteja i procediment de còpies](../README.md#administració-i-seguretat).
 
