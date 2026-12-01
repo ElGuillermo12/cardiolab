@@ -959,6 +959,17 @@ td a {
 .modal .actions {
   margin-top: 1.5rem;
 }
+.create-user-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: calc(100% - 2rem);
+  color: inherit;
+}
+.create-user-dialog::backdrop {
+  background: #0a163a99;
+  backdrop-filter: blur(3px);
+}
 .lightbox {
   display: flex;
   flex-direction: column;
