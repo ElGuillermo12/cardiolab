@@ -1,6 +1,24 @@
-# Verificació de CardioLab v1
+# Verificació de CardioLab
 
 Les comprovacions de la VM utilitzen dades fictícies. Les comprovacions específiques del VPS corresponen al propietari.
+
+## Usuaris i permisos (1 de desembre de 2026)
+
+### Backend amb SQLite
+
+**31 proves superades.** Inclouen la regressió esportiva de la v1 i comprovacions d’aïllament per propietari, mateix JSON i ID Garmin en dos comptes, exportacions, adjunts compartits, assignacions, revocacions, canvis de rol, convidat únic i invalidació selectiva de sessions. La prova de migració manté l’ordre dels pesatges a `002` i comprova que `003` s’atura davant dades de la v1.
+
+### Navegador amb Chromium
+
+**Cinc fluxos superats** amb Vite i MariaDB a la VM. Proven els quatre rols des del mateix formulari, el perfil nou, la gestió de comptes i l’edició cancel·lada, el canvi d’esportista, la revocació amb el detall obert, la mostra de només lectura i la regressió esportiva a escriptori i a 390 px. TypeScript i Vite han compilat la versió de producció.
+
+### MariaDB 11.4 i Docker Compose
+
+- Instal·lació amb els volums ficticis d’un projecte aïllat. Alembic ha aplicat `003` i els tres serveis han quedat saludables. Un segon inici sense comptes ha conservat l’identificador de la mostra, les tres sessions, els tres pesatges i el SHA-256 de l’adjunt.
+- Alta i recuperació interactives d’administrador amb contrasenya oculta i sessions de l’altre administrador intactes.
+- Dues altes simultànies del convidat han retornat `201` i `409`. El canvi de nom i contrasenya i la baixa i recreació han conservat els documents i els bytes de la mostra.
+- Còpia i restauració conjunta de MariaDB i el volum d’adjunts. S’han recuperat comptes, assignació, perfil, entrenament i fitxers. La neteja d’adjunts orfes ha conservat el blob compartit amb la mostra.
+- Validació de la topologia de producció i de la sintaxi dels scripts. La comprovació de DNS, Traefik i HTTPS es farà al VPS durant el desplegament.
 
 ## Revisió prèvia al desplegament (29 de novembre de 2026)
 
@@ -70,7 +88,7 @@ No han calgut correccions de codi en aquesta bateria. Les credencials locals ale
 
 ## Procediment de regressió amb Docker (executat)
 
-Per repetir les proves sobre dades fictícies a la VM:
+Procediment que es va seguir amb dades fictícies al codi de la v1:
 
 1. `docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait`.
 2. Crear compte fictici amb el CLI, completar perfil i importar els dos exemples amb PNG/CSV ficticis.

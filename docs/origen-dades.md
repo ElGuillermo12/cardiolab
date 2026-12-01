@@ -2,6 +2,8 @@
 
 Els números de CardioLab surten de les sessions i dels pesatges desats a MariaDB. Aquesta guia relaciona els noms que es veuen a la pantalla amb els camps del document de sessió o de l’API privada. Els [criteris estadístics](estadistiques.md) detallen les fórmules i el [contracte JSON](contracte-json.md) defineix les unitats, els formats i les fonts admeses.
 
+Cada pantalla consulta l’espai autoritzat. L’esportista veu el seu, l’entrenador veu el de l’esportista seleccionat i el convidat veu la mostra fictícia. La mostra usa l’última sessió com a data de referència inicial dels gràfics. [Usuaris i permisos](usuaris-i-permisos.md).
+
 ## Com entren les dades
 
 1. Una sessió s’introdueix manualment o s’importa des d’un JSON. La previsualització valida i normalitza el document. Un cop confirmat, l’API desa el resultat de la validació. L’historial, els gràfics i les comparacions llegeixen la versió desada més recent.
@@ -17,7 +19,7 @@ Els números de CardioLab surten de les sessions i dels pesatges desats a MariaD
 | **Últim entrenament** | Primera sessió de `GET /api/workouts`, que ordena de més recent a més antiga per data local, hora local si consta i ID com a desempat. Aquesta targeta pot mostrar una sessió anterior als últims 90 dies. |
 | **Pla**, **resultats generals** i **resultats específics** de la targeta | Pla i límits de `document.plan`. Durada, distància i FC mitjana i màxima de `document.resultado.metrics`. Els resultats específics mostren el valor mesurat per a cada mètrica amb objectiu i el judici de l’API a `comparisons`. |
 | **Temps per sessió** i **Distància per sessió** | `GET /api/statistics`, camp `evolution`, en el període de 90 dies. Cada punt correspon a una sessió i utilitza `duration_s / 60` en minuts o `distance_m / 1000` en km. En clicar un punt s’obre la sessió corresponent. |
-| **Últim pes registrat** | `GET /api/me`, camp `last_weight`. És el pesatge amb la data més recent i, si n’hi ha més d’un aquell dia, el darrer registrat. |
+| **Últim pes registrat** | `GET /api/me` per al perfil propi o `GET /api/sport-profile` per a un perfil de lectura, camp `last_weight`. És el pesatge amb la data més recent i, si n’hi ha més d’un aquell dia, el darrer registrat. |
 | **Historial** i **Calendari** | `GET /api/workouts`. Els filtres de dates consulten `local_date` i l’ordre es pot invertir. El calendari agrupa les sessions per dia local i compta les que compleixen el filtre. |
 
 ## Detall d’un entrenament

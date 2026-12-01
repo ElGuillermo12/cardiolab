@@ -5,7 +5,7 @@ import uuid
 from datetime import date, timedelta
 from PIL import Image
 from sqlalchemy import select, func
-from app.db import SessionLocal, Training, Attachment, Weight
+from app.db import Account, SessionLocal, Training, Attachment
 from app.domain import Workout, compare, activity_summary
 from app.stats import statistics
 
@@ -664,8 +664,9 @@ def test_storage_failure_rolls_back_metadata(logged, monkeypatch):
     except OSError:
         pass  # TestClient propaga l’error del servidor després del rollback.
     with SessionLocal() as db:
-        assert db.scalar(select(func.count()).select_from(Training)) == 0
-        assert db.scalar(select(func.count()).select_from(Attachment)) == 0
+        space = db.scalar(select(Account.space_id).where(Account.username == "prova"))
+        assert db.scalar(select(func.count()).where(Training.space_id == space)) == 0
+        assert db.scalar(select(func.count()).where(Attachment.space_id == space)) == 0
 
 
 def test_reimport_retains_revision_if_unchanged(logged):

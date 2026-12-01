@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, dateFmt, fmt, shortDate } from "./data";
 import { WeightForm } from "./sessions";
 import { ErrorBox, Loading, Plot, useLoad } from "./ui";
+import { useSport } from "./sport";
 
 type Weight = { id: string; date: string; kg: number };
 
@@ -39,6 +40,7 @@ export function WeightHistory({
   loadError?: string;
   onChange: () => void;
 }) {
+  const { readOnly } = useSport();
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Weight | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -48,9 +50,9 @@ export function WeightHistory({
     <section className="panel detail-panel weight-history-card">
       <div className="section-heading">
         <h2>Evolució del pes</h2>
-        <button className="secondary" onClick={() => setAdding(true)}>
+        {!readOnly && <button className="secondary" onClick={() => setAdding(true)}>
           Registra el pes
-        </button>
+        </button>}
       </div>
       <ErrorBox text={loadError || (editing ? "" : error)} />
       {weights ? (
@@ -82,7 +84,7 @@ export function WeightHistory({
               <span>
                 {dateFmt(weight.date)} · {fmt(weight.kg)} kg
               </span>
-              <div className="actions">
+              {!readOnly && <div className="actions">
                 <button
                   className="text-button"
                   onClick={() => {
@@ -101,14 +103,14 @@ export function WeightHistory({
                 >
                   Suprimeix
                 </button>
-              </div>
+              </div>}
             </div>
           ))}
         </>
       ) : !loadError ? (
         <Loading />
       ) : null}
-      {adding && (
+      {!readOnly && adding && (
         <WeightForm
           close={() => setAdding(false)}
           done={() => {
@@ -117,7 +119,7 @@ export function WeightHistory({
           }}
         />
       )}
-      {editing && (
+      {!readOnly && editing && (
         <div className="modal-backdrop">
           <section
             className="modal panel"
@@ -180,7 +182,7 @@ export function WeightHistory({
           </section>
         </div>
       )}
-      {deleting && (
+      {!readOnly && deleting && (
         <div className="modal-backdrop">
           <section
             className="modal panel"

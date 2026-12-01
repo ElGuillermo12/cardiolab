@@ -41,6 +41,7 @@ import {
   Plot,
   Assessment,
 } from "./ui";
+import { useSport, withAthlete, workoutPath } from "./sport";
 export function WeightForm({
   close,
   done,
@@ -123,6 +124,7 @@ export function WeightForm({
   );
 }
 export function Home({ user, refresh }: { user: any; refresh: () => void }) {
+  const { readOnly, athleteId } = useSport();
   const [weigh, setWeigh] = useState(false);
   const { data: entries, error } = useLoad<Entry[]>("/workouts");
   const { data: stats, error: statsError } = useLoad<any>("/statistics");
@@ -132,14 +134,14 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
     <>
       <Heading
         eyebrow="El teu quadern d’entrenament"
-        title={`Hola, ${user.first_name}.`}
+        title={readOnly ? "Resum esportiu" : `Hola, ${user.first_name || user.username}.`}
         description="Observa d’on vens. Dona context al següent pas."
-        action={
+        action={!readOnly && (
           <a className="button primary" href="#/register">
             <Plus size={18} />
             Registra una sessió
           </a>
-        }
+        )}
       />
       <ErrorBox text={error} />
       <ErrorBox
@@ -184,11 +186,9 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
         ) : (
           <div className="panel">
             <Empty title="El primer pas comença aquí">
-              Registra una sessió manualment o puja un JSON amb les teves dades.
+              {readOnly ? "Encara no hi ha cap entrenament registrat." : "Registra una sessió manualment o puja un JSON amb les teves dades."}
             </Empty>
-            <a className="button secondary empty-action" href="#/register">
-              Registra una sessió
-            </a>
+            {!readOnly && <a className="button secondary empty-action" href="#/register">Registra una sessió</a>}
           </div>
         )}
       </section>
@@ -205,7 +205,7 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
             },
           ]}
           unit="min"
-          onPoint={(i) => go("/workouts/" + evolution[i].id)}
+          onPoint={(i) => go(workoutPath(evolution[i].id, athleteId))}
           note="Últims 90 dies. Els buits indiquen dades no registrades."
         />
         <Plot
@@ -221,7 +221,7 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
             },
           ]}
           unit="km"
-          onPoint={(i) => go("/workouts/" + evolution[i].id)}
+          onPoint={(i) => go(workoutPath(evolution[i].id, athleteId))}
           note="Últims 90 dies. Les distàncies poden provenir de fonts diferents."
         />
       </div>
@@ -243,19 +243,19 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
                 <p className="muted small">{dateFmt(user.last_weight.date)}</p>
               </>
             ) : (
-              <p className="muted small">Encara no has registrat cap pes.</p>
+              <p className="muted small">{readOnly ? "Encara no hi ha cap pes registrat." : "Encara no has registrat cap pes."}</p>
             )}
           </div>
         </div>
         <div className="weight-actions">
-          <button className="secondary" onClick={() => setWeigh(true)}>
+          {!readOnly && <button className="secondary" onClick={() => setWeigh(true)}>
             <Plus size={16} />
             Registra el pes
-          </button>
+          </button>}
           <p className="small muted">Consulta’n l’evolució a Estadístiques.</p>
         </div>
       </aside>
-      {weigh && (
+      {!readOnly && weigh && (
         <WeightForm close={() => setWeigh(false)} done={refresh} />
       )}
     </>
@@ -329,6 +329,7 @@ export function PeriodFilters({
   );
 }
 export function History() {
+  const { readOnly } = useSport();
   const [mode, setMode] = useState("list"),
     [order, setOrder] = useState("desc"),
     [start, setStart] = useState(""),
@@ -387,12 +388,12 @@ export function History() {
         eyebrow="El teu recorregut"
         title="Entrenaments"
         description="El pla, els resultats i el context de cada sessió."
-        action={
+        action={!readOnly && (
           <a className="button primary" href="#/register">
             <Plus size={18} />
             Registra una sessió
           </a>
-        }
+        )}
       />
       <div className="panel history-controls">
         <div className="toolbar">
@@ -538,7 +539,7 @@ export function History() {
       ) : (
         !error && (
           <Empty title="No hi ha sessions en aquest període">
-            Canvia les dates o registra un entrenament nou.
+            {readOnly ? "Canvia les dates per consultar altres entrenaments." : "Canvia les dates o registra un entrenament nou."}
           </Empty>
         )
       )}
@@ -611,6 +612,7 @@ function TextRow({ label, value }: { label: string; value?: string | null }) {
   );
 }
 export function Detail({ identifier }: { identifier: string }) {
+  const { athleteId, readOnly } = useSport();
   const { data: entry, error } = useLoad<Entry>("/workouts/" + identifier);
   const [confirm, setConfirm] = useState(false),
     [deleteError, setDeleteError] = useState(""),
@@ -659,18 +661,18 @@ export function Detail({ identifier }: { identifier: string }) {
         description={d.plan?.objective || "Objectiu no registrat"}
         action={
           <div className="actions">
-            <a
+            {!readOnly && <a
               className="button secondary"
               href={`#/workouts/${identifier}/edit`}
             >
               <Pencil size={16} />
               Edita
-            </a>
+            </a>}
             <ExportMenu url={`/workouts/${identifier}/export`} />
-            <button className="danger-button" onClick={() => setConfirm(true)}>
+            {!readOnly && <button className="danger-button" onClick={() => setConfirm(true)}>
               <Trash2 size={16} />
               Suprimeix
-            </button>
+            </button>}
           </div>
         }
       />
@@ -838,7 +840,7 @@ export function Detail({ identifier }: { identifier: string }) {
                     onClick={() => setImage({ id: a.id!, name: a.filename })}
                   >
                     <img
-                      src={`/api/attachments/${a.id}?inline=true`}
+                      src={withAthlete(`/api/attachments/${a.id}?inline=true`, athleteId)}
                       alt={a.filename}
                     />
                   </button>
@@ -850,7 +852,7 @@ export function Detail({ identifier }: { identifier: string }) {
                 </span>
                 <a
                   className="text-link"
-                  href={`/api/attachments/${a.id}`}
+                  href={withAthlete(`/api/attachments/${a.id}`, athleteId)}
                   download
                 >
                   <Download size={15} />
@@ -863,7 +865,7 @@ export function Detail({ identifier }: { identifier: string }) {
           <p className="muted">No registrat</p>
         )}
       </section>
-      {confirm && (
+      {!readOnly && confirm && (
         <div className="modal-backdrop">
           <section
             className="modal panel"
@@ -922,7 +924,7 @@ export function Detail({ identifier }: { identifier: string }) {
               Tanca la captura
             </button>
             <img
-              src={`/api/attachments/${image.id}?inline=true`}
+              src={withAthlete(`/api/attachments/${image.id}?inline=true`, athleteId)}
               alt={image.name}
             />
           </div>
