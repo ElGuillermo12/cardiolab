@@ -25,6 +25,9 @@ async function signInSeparately(browser: Browser, username: string, baseURL: str
 
 async function addUser(page: Page, label: string, username: string, name?: string, assigned?: string) {
   await page.getByRole("button", { name: label, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: label });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Desa els canvis" })).toHaveCount(0);
   await page.getByLabel("Nom d’usuari", { exact: true }).fill(username);
   await page.getByLabel("Contrasenya", { exact: true }).fill(password);
   if (name) {
@@ -36,7 +39,8 @@ async function addUser(page: Page, label: string, username: string, name?: strin
     await page.getByLabel("Cerca esportistes").fill(assigned);
     await page.getByRole("checkbox", { name: new RegExp(assigned) }).check();
   }
-  await page.getByRole("button", { name: "Desa els canvis" }).click();
+  await dialog.getByRole("button", { name: "Crea el compte" }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("button", { name: `Edita ${username}` })).toBeVisible();
 }
 
@@ -79,8 +83,30 @@ test("tauler, primera entrada de dos esportistes i canvi i revocació de l’ent
   await expect(page.getByRole("heading", { name: "Esportistes", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Entrenadors", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Convidat", exact: true })).toBeVisible();
+  const addAthlete = page.getByRole("button", { name: "Afegir esportista" });
+  await addAthlete.click();
+  const draft = page.getByRole("dialog", { name: "Afegir esportista" });
+  await draft.getByRole("button", { name: "Crea el compte" }).click();
+  await expect(draft.getByRole("alert")).toBeVisible();
+  await draft.getByLabel("Nom d’usuari").fill("alta-cancel·lada");
+  await page.keyboard.press("Escape");
+  await expect(draft).toHaveCount(0);
   await addUser(page, "Afegir esportista", a, "Anna");
-  await addUser(page, "Afegir esportista", b, "Bernat");
+  await addAthlete.click();
+  await draft.getByLabel("Nom", { exact: true }).fill("Bernat");
+  await draft.getByLabel("Cognoms", { exact: true }).fill("Fictici");
+  await draft.getByLabel("Nom d’usuari", { exact: true }).fill(a);
+  await draft.getByLabel("Contrasenya", { exact: true }).fill(password);
+  await draft.getByRole("button", { name: "Crea el compte" }).click();
+  await expect(draft.getByRole("alert")).toContainText("Aquest nom d’usuari ja existeix.");
+  await expect(draft.getByLabel("Nom", { exact: true })).toHaveValue("Bernat");
+  await expect(draft.getByLabel("Cognoms", { exact: true })).toHaveValue("Fictici");
+  await expect(draft.getByLabel("Nom d’usuari", { exact: true })).toHaveValue(a);
+  await expect(draft.getByLabel("Contrasenya", { exact: true })).toHaveValue(password);
+  await draft.getByLabel("Nom d’usuari", { exact: true }).fill(b);
+  await draft.getByRole("button", { name: "Crea el compte" }).click();
+  await expect(draft).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Edita ${b}` })).toBeVisible();
   await addUser(page, "Afegir entrenador", coach, "Cesc", a);
 
   const athleteA = await signInSeparately(browser, a, baseURL!);

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api } from "./data";
 import { ErrorBox, Heading, Loading, useLoad } from "./ui";
@@ -69,6 +69,10 @@ export function Users() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const athletes = users?.filter((user) => user.role === "athlete") ?? [];
+  const creating = draft && !draft.id ? draft : null;
+  const openDialog = useCallback((dialog: HTMLDialogElement | null) => {
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
 
   function startDraft(value: Draft) {
     setError("");
@@ -76,6 +80,10 @@ export function Users() {
   }
   function change(patch: Partial<Draft>) {
     setDraft((current) => current && { ...current, ...patch });
+  }
+  function cancelDraft() {
+    setDraft(null);
+    setError("");
   }
   async function save() {
     if (!draft || busy) return;
@@ -120,26 +128,21 @@ export function Users() {
 
   function draftRow(value: Draft) {
     return (
-      <tr key={value.id ?? "nou"}>
+      <tr key={value.id}>
         <td>
-          {!value.id && value.role !== "guest" ? (
-            <div className="user-draft-fields">
-              <label>Nom<input value={value.first_name} maxLength={100} disabled={busy} onChange={(e) => change({ first_name: e.target.value })} /></label>
-              <label>Cognoms<input value={value.last_name} maxLength={150} disabled={busy} onChange={(e) => change({ last_name: e.target.value })} /></label>
-            </div>
-          ) : [value.first_name, value.last_name].filter(Boolean).join(" ") || value.username || "—"}
+          {[value.first_name, value.last_name].filter(Boolean).join(" ") || value.username || "—"}
         </td>
         <td>
           <div className="user-draft-fields">
             <label>Nom d’usuari<input value={value.username} autoComplete="off" maxLength={80} disabled={busy} onChange={(e) => change({ username: e.target.value })} /></label>
-            <label>{value.id ? "Contrasenya nova (opcional)" : "Contrasenya"}<input type="password" autoComplete="new-password" value={value.password} disabled={busy} maxLength={1024} onChange={(e) => change({ password: e.target.value })} /></label>
+            <label>Contrasenya nova (opcional)<input type="password" autoComplete="new-password" value={value.password} disabled={busy} maxLength={1024} onChange={(e) => change({ password: e.target.value })} /></label>
           </div>
         </td>
         <td>
           <select
             aria-label="Rol"
             value={value.role}
-            disabled={busy || value.role === "guest" || !value.id}
+            disabled={busy || value.role === "guest"}
             onChange={(e) => change({ role: e.target.value as Role, athlete_ids: [] })}
           >
             {value.role === "guest" ? <option value="guest">Convidat</option> : (
@@ -157,7 +160,7 @@ export function Users() {
         <td>
           <div className="actions">
             <button type="button" className="icon-button" aria-label="Desa els canvis" disabled={busy} onClick={save}><Check size={19} /></button>
-            <button type="button" className="icon-button cancel-edit" aria-label="Cancel·la l’edició" disabled={busy} onClick={() => { setDraft(null); setError(""); }}><X size={19} /></button>
+            <button type="button" className="icon-button cancel-edit" aria-label="Cancel·la l’edició" disabled={busy} onClick={cancelDraft}><X size={19} /></button>
           </div>
         </td>
       </tr>
@@ -167,11 +170,10 @@ export function Users() {
   return (
     <>
       <Heading title="Usuaris" description="Gestiona els comptes i els esportistes assignats a cada entrenador." />
-      {!deleting && <ErrorBox text={error || loadError} />}
+      {!deleting && !creating && <ErrorBox text={error || loadError} />}
       {!users && !loadError && <Loading />}
       {users && roles.map((role) => {
         const group = users.filter((user) => user.role === role);
-        const adding = draft && !draft.id && draft.role === role;
         return (
           <section className="panel detail-panel users-panel" key={role} aria-label={labels[role].section}>
             <div className="toolbar">
@@ -184,7 +186,7 @@ export function Users() {
                 <Plus size={16} /> Afegir
               </button>
             </div>
-            {!group.length && !adding ? <p className="muted small">Encara no hi ha cap compte en aquesta secció.</p> : (
+            {!group.length ? <p className="muted small">Encara no hi ha cap compte en aquesta secció.</p> : (
               <div className="table-scroll">
                 <table>
                   <thead><tr><th>Nom i cognoms</th><th>Nom d’usuari</th><th>Rol</th><th>Esportistes assignats</th><th>Accions</th></tr></thead>
@@ -206,7 +208,6 @@ export function Users() {
                         </td>
                       </tr>
                     ))}
-                    {adding && draftRow(draft)}
                   </tbody>
                 </table>
               </div>
@@ -214,6 +215,35 @@ export function Users() {
           </section>
         );
       })}
+      {creating && (
+        <dialog
+          ref={openDialog}
+          className="modal panel create-user-dialog"
+          aria-labelledby="create-user-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!busy) cancelDraft();
+          }}
+        >
+          <h2 id="create-user-title">{labels[creating.role].add}</h2>
+          <ErrorBox text={error} />
+          <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
+            {creating.role !== "guest" && (
+              <div className="form-grid">
+                <label>Nom<input value={creating.first_name} autoComplete="off" maxLength={100} disabled={busy} onChange={(e) => change({ first_name: e.target.value })} /></label>
+                <label>Cognoms<input value={creating.last_name} autoComplete="off" maxLength={150} disabled={busy} onChange={(e) => change({ last_name: e.target.value })} /></label>
+              </div>
+            )}
+            <label>Nom d’usuari<input value={creating.username} autoComplete="off" maxLength={80} disabled={busy} onChange={(e) => change({ username: e.target.value })} /></label>
+            <label>Contrasenya<input type="password" autoComplete="new-password" value={creating.password} maxLength={1024} disabled={busy} onChange={(e) => change({ password: e.target.value })} /></label>
+            {creating.role === "coach" && <AthletePicker athletes={athletes} ids={creating.athlete_ids} disabled={busy} update={(athlete_ids) => change({ athlete_ids })} />}
+            <div className="actions">
+              <button type="button" className="secondary" disabled={busy} onClick={cancelDraft}>Cancel·la</button>
+              <button type="submit" className="primary" disabled={busy}>{busy ? "Creant…" : "Crea el compte"}</button>
+            </div>
+          </form>
+        </dialog>
+      )}
       {deleting && (
         <div className="modal-backdrop">
           <section className="modal panel" role="alertdialog" aria-modal="true" aria-labelledby="delete-user-title">
