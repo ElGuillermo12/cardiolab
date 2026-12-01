@@ -16,6 +16,7 @@ import {
 import { Line, Bar } from "react-chartjs-2";
 import {
   api,
+  ApiError,
   dateFmt,
   fmt,
   formatMetric,
@@ -25,6 +26,7 @@ import {
   metrics,
   type Entry,
 } from "./data";
+import { useSport, withAthlete, workoutPath } from "./sport";
 ChartJS.register(
   CategoryScale,
   LinearScale,
@@ -37,23 +39,29 @@ ChartJS.register(
   Filler,
 );
 export function useLoad<T>(path: string, version = 0) {
+  const { athleteId, onDenied } = useSport();
   const [data, setData] = useState<T | null>(null),
     [error, setError] = useState("");
   useEffect(() => {
     let live = true;
     setData(null);
     setError("");
-    api(path)
+    const request = new AbortController();
+    api(withAthlete(path, athleteId), { signal: request.signal })
       .then((d) => {
         if (live) setData(d);
       })
       .catch((e) => {
-        if (live) setError(e.message);
+        if (live) {
+          setError(e.message);
+          if (e instanceof ApiError && (e.status === 403 || e.status === 404)) onDenied?.();
+        }
       });
     return () => {
       live = false;
+      request.abort();
     };
-  }, [path, version]);
+  }, [path, version, athleteId, onDenied]);
   return { data, error, setData };
 }
 export const ErrorBox = ({ text }: { text: string }) =>
@@ -113,6 +121,7 @@ export function ExportMenu({
   label?: string;
   disabledBy?: string;
 }) {
+  const { athleteId } = useSport();
   if (disabledBy) {
     return (
       <button
@@ -136,7 +145,7 @@ export function ExportMenu({
         {["csv", "json"].map((f) => (
           <a
             key={f}
-            href={`/api${url}${url.includes("?") ? "&" : "?"}format=${f}`}
+            href={withAthlete(`/api${url}${url.includes("?") ? "&" : "?"}format=${f}`, athleteId)}
             download
           >
             {f.toUpperCase()}
@@ -177,13 +186,14 @@ export function Assessment({ entry }: { entry: Entry }) {
   );
 }
 export function SessionCard({ entry }: { entry: Entry }) {
+  const { athleteId } = useSport();
   const d = entry.document,
     targets = Object.entries(d.plan?.targets || {}).filter(([, t]) => t);
   return (
     <article className="session-card panel">
       <a
         className="card-link"
-        href={`#/workouts/${d.id}`}
+        href={"#" + workoutPath(d.id, athleteId)}
         aria-label={`Consulta la sessió del ${dateFmt(d.local_date)}`}
       >
         <div className="card-top">

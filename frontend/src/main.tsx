@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Activity,
@@ -10,33 +10,80 @@ import {
   LayoutDashboard,
   CalendarDays,
   ChartNoAxesCombined,
-  Plus,
+  UsersRound,
 } from "lucide-react";
-import { api, setCsrf, go } from "./data";
-import { ErrorBox, Loading } from "./ui";
+import { api, ApiError, setCsrf, go } from "./data";
+import { Empty, ErrorBox, Loading, useLoad } from "./ui";
 import { Home, History, Detail } from "./sessions";
 import { Editor } from "./editor";
 import { Statistics, Profile } from "./personal";
+import { SportContext } from "./sport";
+import { Users } from "./users";
 import "./style.css";
+
+type Person = { id: number; username: string; first_name: string; last_name: string };
+type Identity = Person & {
+  role: "admin" | "athlete" | "coach" | "guest";
+  initialized: boolean;
+  athletes?: Person[];
+};
+const nameOf = (person: Person) =>
+  [person.first_name, person.last_name].filter(Boolean).join(" ") || person.username;
+
+function Sports({ user, path, refresh }: { user: Identity; path: string; refresh: () => void }) {
+  return user.role === "athlete" ? (
+    !user.initialized ? <Profile user={user} refresh={refresh} initial />
+    : path === "/profile" ? <Profile user={user} refresh={refresh} />
+    : path === "/register" ? <Editor key={path} />
+    : path.match(/^\/workouts\/[^/]+\/edit$/) ? <Editor key={path} identifier={path.split("/")[2]} />
+    : <SportPages user={user} path={path} refresh={refresh} />
+  ) : (
+    <ReadOnlySports path={path} refresh={refresh} />
+  );
+}
+
+function ReadOnlySports({ path, refresh }: { path: string; refresh: () => void }) {
+  const { data: profile, error } = useLoad<any>("/sport-profile");
+  if (!profile) return error ? <ErrorBox text={error} /> : <Loading />;
+  if (path === "/profile" || path === "/register" || path.endsWith("/edit")) {
+    return <Empty title="Accés de només lectura">Utilitza el menú per consultar les dades esportives.</Empty>;
+  }
+  return <SportPages user={profile} path={path} refresh={refresh} />;
+}
+
+function SportPages({ user, path, refresh }: { user: any; path: string; refresh: () => void }) {
+  if (path.startsWith("/workouts/")) return <Detail key={path} identifier={path.split("/")[2]} />;
+  if (path === "/workouts") return <History />;
+  if (path === "/stats") return <Statistics refresh={refresh} referenceDate={user.sample_date || undefined} />;
+  return <Home user={user} refresh={refresh} />;
+}
+
 function App() {
-  const [user, setUser] = useState<any>(null),
+  const [user, setUser] = useState<Identity | null>(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [route, setRoute] = useState(location.hash.slice(1) || "/"),
+    [selected, setSelected] = useState<number>(),
     [dark, setDark] = useState(
       localStorage.getItem("cardiolab-theme") === "dark",
     );
-  const refresh = async () => {
+  const refreshNumber = useRef(0);
+  const refresh = useCallback(async () => {
+    const request = ++refreshNumber.current;
     try {
       const u = await api("/me");
+      if (request !== refreshNumber.current) return;
       setUser(u);
       setCsrf(u.csrf);
-    } catch {
-      setUser(null);
+    } catch (error) {
+      if (request === refreshNumber.current && error instanceof ApiError && error.status === 401) {
+        setUser(null);
+        setCsrf("");
+      }
     } finally {
-      setLoading(false);
+      if (request === refreshNumber.current) setLoading(false);
     }
-  };
+  }, []);
   useEffect(() => {
     refresh();
     const routeChanged = () => {
@@ -44,7 +91,10 @@ function App() {
       window.scrollTo(0, 0);
     };
     const expired = () => {
+      refreshNumber.current++;
       setUser(null);
+      setLoading(false);
+      setCsrf("");
       setError("La sessió ha caducat. Torna a identificar-te.");
     };
     window.addEventListener("hashchange", routeChanged);
@@ -53,7 +103,24 @@ function App() {
       window.removeEventListener("hashchange", routeChanged);
       window.removeEventListener("session-expired", expired);
     };
-  }, []);
+  }, [refresh]);
+  const activeRole = user?.role;
+  const [path, query] = route.split("?", 2);
+  const linkedId = activeRole === "coach" && path.startsWith("/workouts/")
+    ? new URLSearchParams(query).get("athlete_id") : null;
+  const linked = user?.athletes?.find((athlete) => String(athlete.id) === linkedId);
+  useEffect(() => {
+    if (linked) setSelected(linked.id);
+  }, [linked]);
+  useEffect(() => {
+    if (!activeRole) return;
+    window.addEventListener("focus", refresh);
+    const timer = window.setInterval(refresh, 30000);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+    };
+  }, [activeRole, refresh]);
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? "dark" : "light";
     localStorage.setItem("cardiolab-theme", dark ? "dark" : "light");
@@ -67,6 +134,8 @@ function App() {
         method: "POST",
         body: JSON.stringify(Object.fromEntries(f)),
       });
+      setSelected(undefined);
+      go(r.role === "admin" ? "/users" : "/");
       setCsrf(r.csrf);
       await refresh();
     } catch (e: any) {
@@ -76,6 +145,8 @@ function App() {
   async function logout() {
     try {
       await api("/logout", { method: "POST" });
+      refreshNumber.current++;
+      setCsrf("");
       setUser(null);
       setError("");
     } catch (e: any) {
@@ -139,15 +210,19 @@ function App() {
             </button>
           </form>
           <p className="muted small">
-            Compte privat. El restabliment de la contrasenya es fa des de la
-            consola del servidor.
+            Compte privat. Si has perdut l’accés, contacta amb l’administrador.
           </p>
         </div>
       </main>
     );
-  const current = route.startsWith("/stats")
+  const isCoach = user.role === "coach";
+  const isAdmin = user.role === "admin";
+  const roster = user.athletes ?? [];
+  const athlete = linked ?? roster.find((item) => item.id === selected) ?? roster[0];
+  const unavailableLink = linkedId !== null && !linked;
+  const current = path.startsWith("/stats")
     ? "stats"
-    : route.startsWith("/workouts")
+    : path.startsWith("/workouts")
       ? "workouts"
       : "home";
   return (
@@ -157,12 +232,29 @@ function App() {
       </a>
       <header className="site-header">
         <div className="header-inner">
-          <a href="#/" className="brand">
+          <a href={isAdmin ? "#/users" : "#/"} className="brand">
             <Activity />
             CardioLab
             <span className="brand-dot" />
           </a>
           <div className="header-actions">
+            {isCoach && athlete && (
+              <label className="athlete-selector">
+                Entrenant
+                <select
+                  value={athlete.id}
+                  onChange={(event) => {
+                    setSelected(Number(event.target.value));
+                    if (path.startsWith("/workouts/")) {
+                      setRoute("/workouts");
+                      go("/workouts");
+                    }
+                  }}
+                >
+                  {roster.map((item) => <option key={item.id} value={item.id}>{nameOf(item)} ({item.username})</option>)}
+                </select>
+              </label>
+            )}
             <button
               className="icon-button"
               onClick={() => setDark(!dark)}
@@ -172,17 +264,17 @@ function App() {
             </button>
             <details className="user-menu">
               <summary>
-                <span className="avatar">{user.first_name.slice(0, 1)}</span>
+                <span className="avatar">{nameOf(user).slice(0, 1).toUpperCase()}</span>
                 <span className="user-name">
-                  {user.first_name} {user.last_name}
+                  {nameOf(user)}
                 </span>
                 <ChevronDown size={16} />
               </summary>
               <div className="dropdown">
-                <a href="#/profile">
+                {user.role === "athlete" && <a href="#/profile">
                   <UserRound size={16} />
                   Dades d’usuari
-                </a>
+                </a>}
                 <button onClick={logout}>
                   <LogOut size={16} />
                   Tanca la sessió
@@ -192,15 +284,15 @@ function App() {
           </div>
         </div>
         <nav className="main-nav" aria-label="Navegació principal">
-          {[
+          {(isAdmin ? [["/users", "users", "Usuaris", UsersRound]] : [
             ["/", "home", "Inici", LayoutDashboard],
             ["/workouts", "workouts", "Entrenaments", CalendarDays],
             ["/stats", "stats", "Estadístiques", ChartNoAxesCombined],
-          ].map(([path, key, label, Icon]: any) => (
+          ]).map(([path, key, label, Icon]: any) => (
             <a
               key={key}
               href={`#${path}`}
-              aria-current={current === key ? "page" : undefined}
+              aria-current={(isAdmin || current === key) ? "page" : undefined}
             >
               <Icon size={18} />
               {label}
@@ -213,22 +305,22 @@ function App() {
         className={user.initialized ? "main-container" : "main-container initial-profile"}
       >
         <ErrorBox text={error} />
-        {!user.initialized ? (
-          <Profile user={user} refresh={refresh} initial />
-        ) : route === "/profile" ? (
-          <Profile user={user} refresh={refresh} />
-        ) : route === "/register" ? (
-          <Editor key={route} />
-        ) : route.match(/^\/workouts\/[^/]+\/edit$/) ? (
-          <Editor key={route} identifier={route.split("/")[2]} />
-        ) : route.startsWith("/workouts/") ? (
-          <Detail identifier={route.split("/")[2]} />
-        ) : route === "/workouts" ? (
-          <History />
-        ) : route === "/stats" ? (
-          <Statistics refresh={refresh} />
+        {user.role === "guest" && <p className="notice">Mostra amb dades fictícies · Només lectura</p>}
+        {isAdmin ? <Users /> : isCoach && !athlete ? (
+          <Empty title="Encara no tens esportistes assignats">
+            L’administrador et pot assignar els esportistes que pots consultar.
+          </Empty>
+        ) : unavailableLink ? (
+          <Empty title="Aquest entrenament no està disponible">
+            <a className="button secondary" href="#/workouts">Torna a Entrenaments</a>
+          </Empty>
         ) : (
-          <Home user={user} refresh={refresh} />
+          <SportContext.Provider
+            key={`${user.id}:${user.role}:${athlete?.id ?? ""}`}
+            value={{ readOnly: user.role !== "athlete", athleteId: athlete?.id, onDenied: refresh }}
+          >
+            <Sports user={user} path={path} refresh={refresh} />
+          </SportContext.Provider>
         )}
       </main>
       <footer className="site-footer">

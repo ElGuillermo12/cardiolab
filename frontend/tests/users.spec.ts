@@ -1,0 +1,188 @@
+import { test, expect, type Page, type Browser } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+
+const adminName = process.env.CARDIOLAB_ADMIN_USERNAME;
+const adminPassword = process.env.CARDIOLAB_ADMIN_PASSWORD;
+const password = "Contrasenya-ficticia-de-permisos-2026!";
+const csrfHeaders = async (page: Page) => ({
+  Origin: new URL(page.url()).origin,
+  "X-CSRF-Token": (await (await page.request.get("/api/me")).json()).csrf,
+});
+
+async function signIn(page: Page, username: string, password: string) {
+  await page.goto("/");
+  await page.getByLabel("Nom d’usuari", { exact: true }).fill(username);
+  await page.getByLabel("Contrasenya", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Entra a CardioLab" }).click();
+  await expect(page.getByRole("navigation", { name: "Navegació principal" })).toBeVisible();
+}
+
+async function signInSeparately(browser: Browser, username: string, baseURL: string) {
+  const page = await browser.newPage({ baseURL });
+  await signIn(page, username, password);
+  return page;
+}
+
+async function addUser(page: Page, label: string, username: string, name?: string, assigned?: string) {
+  await page.getByRole("button", { name: label, exact: true }).click();
+  await page.getByLabel("Nom d’usuari", { exact: true }).fill(username);
+  await page.getByLabel("Contrasenya", { exact: true }).fill(password);
+  if (name) {
+    await page.getByLabel("Nom", { exact: true }).fill(name);
+    await page.getByLabel("Cognoms", { exact: true }).fill("Fictici");
+  }
+  if (assigned) {
+    await page.getByText("Esportistes assignats (0)", { exact: true }).click();
+    await page.getByLabel("Cerca esportistes").fill(assigned);
+    await page.getByRole("checkbox", { name: new RegExp(assigned) }).check();
+  }
+  await page.getByRole("button", { name: "Desa els canvis" }).click();
+  await expect(page.getByRole("button", { name: `Edita ${username}` })).toBeVisible();
+}
+
+async function finishAndRegister(athlete: Page, kg: string, objective: string) {
+  await expect(athlete.getByRole("heading", { name: "Completa el teu perfil" })).toBeVisible();
+  await athlete.getByLabel("Alçada (cm)", { exact: true }).fill("175");
+  await athlete.getByLabel("Pes inicial (kg)", { exact: true }).fill(kg);
+  await athlete.getByRole("button", { name: "Desa i comença" }).click();
+  await expect(athlete.getByRole("heading", { name: "Últim entrenament" })).toBeVisible();
+  const response = await athlete.request.post("/api/workouts", {
+    headers: await csrfHeaders(athlete),
+    multipart: {
+      document: JSON.stringify({
+        id: "mateixa-sessio",
+        local_date: new Date().toISOString().slice(0, 10),
+        plan: { objective },
+        resultado: { metrics: { duration_s: { value: 1800, source: "user" } } },
+      }),
+      request_id: "mateixa-operacio",
+      expected_revision: "0",
+      files: { name: "adjunt-fictici.csv", mimeType: "text/csv", buffer: Buffer.from("a,b\n1,2\n") },
+    },
+  });
+  expect(response.ok(), await response.text()).toBeTruthy();
+}
+
+test.beforeEach(() => {
+  test.skip(!adminName || !adminPassword, "Calen les credencials d’un administrador fictici.");
+});
+
+test("tauler, primera entrada de dos esportistes i canvi i revocació de l’entrenador", async ({ page, browser, baseURL }) => {
+  const tag = randomUUID().slice(0, 7);
+  const a = `a-${tag}`, b = `b-${tag}`, coach = `coach-${tag}`;
+  await signIn(page, adminName!, adminPassword!);
+  await expect(page.getByRole("navigation").getByRole("link")).toHaveText(["Usuaris"]);
+  await expect(page.getByRole("heading", { name: "Esportistes", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Entrenadors", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Convidat", exact: true })).toBeVisible();
+  await addUser(page, "Afegir esportista", a, "Anna");
+  await addUser(page, "Afegir esportista", b, "Bernat");
+  await addUser(page, "Afegir entrenador", coach, "Cesc", a);
+
+  const athleteA = await signInSeparately(browser, a, baseURL!);
+  const athleteB = await signInSeparately(browser, b, baseURL!);
+  await finishAndRegister(athleteA, "74", "Sessió exclusiva de l’Anna");
+  await finishAndRegister(athleteB, "82", "Sessió exclusiva d’en Bernat");
+  const aId = (await (await athleteA.request.get("/api/me")).json()).id;
+  const bId = (await (await athleteB.request.get("/api/me")).json()).id;
+  const aFile = (await (await athleteA.request.get("/api/workouts/mateixa-sessio")).json()).attachments[0].id;
+
+  await page.getByRole("button", { name: `Edita ${b}` }).click();
+  await page.getByLabel("Nom d’usuari", { exact: true }).fill(a);
+  await page.getByLabel("Contrasenya nova (opcional)").fill(password);
+  await page.getByRole("button", { name: "Desa els canvis" }).click();
+  await expect(page.getByRole("alert")).toContainText("Aquest nom d’usuari ja existeix.");
+  await expect(page.getByLabel("Contrasenya nova (opcional)")).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "Cancel·la l’edició" }).click();
+  await page.getByRole("button", { name: `Edita ${b}` }).click();
+  await expect(page.getByLabel("Nom d’usuari", { exact: true })).toHaveValue(b);
+  await expect(page.getByLabel("Contrasenya nova (opcional)")).toHaveValue("");
+  await page.getByRole("button", { name: "Cancel·la l’edició" }).click();
+
+  const view = await signInSeparately(browser, coach, baseURL!);
+  const active = view.getByLabel("Entrenant");
+  await expect(view.getByText("Cesc Fictici", { exact: true })).toBeVisible();
+  await expect(active.locator("option")).toHaveCount(1);
+  await expect(view.getByText("Sessió exclusiva de l’Anna", { exact: true }).first()).toBeVisible();
+  await expect(view.getByRole("link", { name: "Registra una sessió" })).toHaveCount(0);
+  expect((await view.request.get(`/api/sport-profile?athlete_id=${bId}`)).status()).toBe(404);
+
+  await page.getByRole("button", { name: `Edita ${coach}` }).click();
+  await page.getByText("Esportistes assignats (1)", { exact: true }).click();
+  await page.getByLabel("Cerca esportistes").fill(b);
+  await page.getByRole("checkbox", { name: new RegExp(b) }).check();
+  await page.getByRole("button", { name: "Desa els canvis" }).click();
+  await expect(page.getByRole("row").filter({ hasText: coach })).toContainText(b);
+  await view.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(active.locator("option")).toHaveCount(2);
+  await view.getByRole("link", { name: "Estadístiques" }).click();
+  await expect(view).toHaveURL(/#\/stats$/);
+  await expect(view.getByText(/74 kg/).first()).toBeVisible();
+  await active.selectOption(String(bId));
+  await expect(view).toHaveURL(/#\/stats$/);
+  await expect(view.getByText(/82 kg/).first()).toBeVisible();
+  await expect(view.getByText(/74 kg/)).toHaveCount(0);
+  await view.goto(`/#/workouts/mateixa-sessio?athlete_id=${aId}`);
+  await expect(view.getByText("Sessió exclusiva de l’Anna", { exact: true }).first()).toBeVisible();
+  await expect(view.getByRole("link", { name: "Edita" })).toHaveCount(0);
+  await active.selectOption(String(bId));
+  await expect(view).toHaveURL(/#\/workouts$/);
+  await expect(view.getByText("Sessió exclusiva d’en Bernat", { exact: true })).toBeVisible();
+
+  await view.goto(`/#/workouts/mateixa-sessio?athlete_id=${aId}`);
+  await expect(view.getByText("Sessió exclusiva de l’Anna", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: `Edita ${coach}` }).click();
+  await page.getByText("Esportistes assignats (2)", { exact: true }).click();
+  await page.getByLabel("Cerca esportistes").fill(a);
+  await page.getByRole("checkbox", { name: new RegExp(a) }).uncheck();
+  await page.getByRole("button", { name: "Desa els canvis" }).click();
+  await expect(page.getByRole("button", { name: `Edita ${coach}` })).toBeVisible();
+  for (const resource of ["/api/export", `/api/attachments/${aFile}`, "/api/workouts/mateixa-sessio"]) {
+    expect((await view.request.get(`${resource}?athlete_id=${aId}`)).status()).toBe(404);
+  }
+  await view.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(active.locator("option")).toHaveCount(1);
+  await expect(view.getByRole("heading", { name: "Aquest entrenament no està disponible" })).toBeVisible();
+  await expect(view.getByText("Sessió exclusiva de l’Anna")).toHaveCount(0);
+  await view.close();
+  await athleteA.close();
+  await athleteB.close();
+});
+
+test("convidat amb mostra de només lectura, baixa i recreació", async ({ page, browser, baseURL }) => {
+  const tag = randomUUID().slice(0, 7);
+  const guest = `visitant-${tag}`, nextGuest = `nova-visita-${tag}`;
+  await signIn(page, adminName!, adminPassword!);
+  const add = page.getByRole("button", { name: "Afegir convidat" });
+  await expect(add).toBeEnabled();
+  await addUser(page, "Afegir convidat", guest);
+  await expect(add).toBeDisabled();
+  await expect(page.getByLabel("Rol del convidat")).toBeDisabled();
+  const view = await signInSeparately(browser, guest, baseURL!);
+  await expect(view.getByText("Mostra amb dades fictícies · Només lectura")).toBeVisible();
+  await expect(view.getByRole("heading", { name: "Completa el teu perfil" })).toHaveCount(0);
+  await expect(view.getByRole("link", { name: "Registra una sessió" })).toHaveCount(0);
+  await view.goto("/#/workouts/mostra-3/edit");
+  await expect(view.getByRole("heading", { name: "Accés de només lectura" })).toBeVisible();
+  await view.goto("/#/workouts/mostra-3");
+  await expect(view.getByRole("heading", { name: "Dades generals" })).toBeVisible();
+  await expect(view.getByRole("link", { name: "Edita" })).toHaveCount(0);
+  const original = await (await view.request.get("/api/export")).json();
+  const file = await (await view.request.get("/api/attachments/adjunt-de-mostra")).body();
+
+  async function deleteGuest(username: string) {
+    await page.getByRole("button", { name: `Elimina ${username}` }).click();
+    const dialog = page.getByRole("alertdialog", { name: `Vols eliminar el compte ${username}?` });
+    await expect(dialog).toContainText("es conservarà la mostra");
+    await dialog.getByRole("button", { name: "Elimina el compte" }).click();
+    await expect(add).toBeEnabled();
+  }
+  await deleteGuest(guest);
+  expect((await view.request.get("/api/me")).status()).toBe(401);
+  await addUser(page, "Afegir convidat", nextGuest);
+  await signIn(view, nextGuest, password);
+  expect(await (await view.request.get("/api/export")).json()).toEqual(original);
+  expect(await (await view.request.get("/api/attachments/adjunt-de-mostra")).body()).toEqual(file);
+  await view.close();
+  await deleteGuest(nextGuest);
+});

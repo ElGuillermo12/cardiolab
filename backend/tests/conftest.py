@@ -9,7 +9,8 @@ os.environ["ATTACHMENTS_DIR"] = tempfile.mkdtemp()
 os.environ["APP_ORIGIN"] = "http://testserver"
 import pytest
 from fastapi.testclient import TestClient
-from app.db import Base, engine, SessionLocal, Account
+from app.accounts import create_account
+from app.db import Base, engine, SessionLocal
 from app.main import app
 from app.security import hasher
 
@@ -19,14 +20,13 @@ def database():
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     with SessionLocal.begin() as db:
-        db.add(
-            Account(
-                id=1,
-                username="prova",
-                password_hash=hasher.hash("ContrasenyaFicticia123!"),
-                first_name="Usuari",
-                last_name="Fictici",
-            )
+        create_account(
+            db,
+            "athlete",
+            "prova",
+            hasher.hash("ContrasenyaFicticia123!"),
+            "Usuari",
+            "Fictici",
         )
     yield
 

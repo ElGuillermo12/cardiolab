@@ -16,6 +16,7 @@ import {
 import { Heading, ErrorBox, Loading, Stat, Plot, useLoad, Empty } from "./ui";
 import { PeriodFilters } from "./sessions";
 import { ProfileWeightHistory, WeightHistory } from "./weight-history";
+import { useSport, workoutPath } from "./sport";
 export function Profile({
   user,
   refresh,
@@ -209,13 +210,14 @@ export function Profile({
     </>
   );
 }
-export function Statistics({ refresh }: { refresh: () => void }) {
+export function Statistics({ refresh, referenceDate = today() }: { refresh: () => void; referenceDate?: string }) {
+  const { athleteId } = useSport();
   const [start, setStart] = useState(() => {
-      const d = new Date();
+      const d = new Date(referenceDate + "T12:00:00");
       d.setDate(d.getDate() - 89);
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
     }),
-    [end, setEnd] = useState(today()),
+    [end, setEnd] = useState(referenceDate),
     [group, setGroup] = useState("weekly"),
     [first, setFirst] = useState(""),
     [second, setSecond] = useState(""),
@@ -252,7 +254,7 @@ export function Statistics({ refresh }: { refresh: () => void }) {
   const e = s?.evolution || [],
     volume = s?.[group] || [],
     four = s?.four_weeks;
-  const point = (i: number) => go("/workouts/" + e[i].id);
+  const point = (i: number) => go(workoutPath(e[i].id, athleteId));
   return (
     <>
       <Heading
@@ -523,7 +525,7 @@ export function Statistics({ refresh }: { refresh: () => void }) {
                           {g.blocks.map((b: any, j: number) => (
                             <tr key={j}>
                               <td>
-                                <a href={`#/workouts/${b.session_id}`}>
+                                <a href={"#" + workoutPath(b.session_id, athleteId)}>
                                   {dateFmt(b.date)}
                                 </a>
                               </td>
@@ -560,7 +562,7 @@ export function Statistics({ refresh }: { refresh: () => void }) {
               },
             ]}
             unit="bpm"
-            onPoint={(i) => go("/workouts/" + s.heart_descriptive[i].id)}
+            onPoint={(i) => go(workoutPath(s.heart_descriptive[i].id, athleteId))}
             note="Valors descriptius. Les càrregues de sessions diferents poden no ser comparables."
           />
           <section className="panel detail-panel">
@@ -591,8 +593,8 @@ export function Statistics({ refresh }: { refresh: () => void }) {
             {a && b ? (
               <>
                 <div className="actions">
-                  <a href={`#/workouts/${first}`}>Obre la primera sessió</a>
-                  <a href={`#/workouts/${second}`}>Obre la segona sessió</a>
+                  <a href={"#" + workoutPath(first, athleteId)}>Obre la primera sessió</a>
+                  <a href={"#" + workoutPath(second, athleteId)}>Obre la segona sessió</a>
                 </div>
                 <div className="table-scroll">
                   <table>

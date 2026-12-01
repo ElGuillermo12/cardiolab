@@ -1090,6 +1090,50 @@ td a {
   gap: 0.3rem;
   padding: 1rem 0 1.5rem;
 }
+.athlete-selector {
+  margin: 0;
+  min-width: 0;
+}
+.athlete-selector select {
+  margin-top: 0.15rem;
+  max-width: 16rem;
+}
+.users-panel h2 {
+  margin-bottom: 0;
+}
+.users-panel .table-scroll {
+  margin-top: 1rem;
+}
+.users-panel td {
+  vertical-align: top;
+}
+.users-panel td select {
+  min-width: 8rem;
+}
+.users-panel :disabled {
+  color: var(--muted);
+}
+.user-draft-fields {
+  min-width: 10rem;
+}
+.assignment-picker {
+  min-width: 12rem;
+}
+.cancel-edit {
+  color: var(--red);
+}
+@media (max-width: 700px) {
+  .header-inner:has(.athlete-selector) {
+    height: auto;
+    min-height: 84px;
+    flex-wrap: wrap;
+    padding-block: 0.6rem;
+  }
+  .header-inner:has(.athlete-selector) .header-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
 .profile-weight strong {
   font-size: 1.5rem;
 }

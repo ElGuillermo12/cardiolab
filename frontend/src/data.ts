@@ -205,6 +205,11 @@ let csrf = "";
 export const setCsrf = (token: string) => {
   csrf = token;
 };
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+  }
+}
 export async function api(path: string, options: RequestInit = {}) {
   const headers = new Headers(options.headers);
   if (options.body && !(options.body instanceof FormData))
@@ -225,9 +230,9 @@ export async function api(path: string, options: RequestInit = {}) {
   }
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
-    if (r.status === 401 && path != "/login")
+    if (r.status === 401 && path !== "/login" && path !== "/me")
       window.dispatchEvent(new Event("session-expired"));
-    throw new Error(data.detail || "No s’ha pogut completar l’operació.");
+    throw new ApiError(data.detail || "No s’ha pogut completar l’operació.", r.status);
   }
   return r.status === 204 ? null : r.json();
 }

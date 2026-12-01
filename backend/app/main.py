@@ -4,12 +4,11 @@ import io
 import json
 import logging
 import uuid
+from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from datetime import date as Date
-from typing import Annotated
 from fastapi import (
     FastAPI,
-    Depends,
     Request,
     Response,
     Form,
@@ -19,6 +18,7 @@ from fastapi import (
 )
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 from pydantic import ValidationError, Field
@@ -26,6 +26,7 @@ from sqlalchemy import select, delete, func
 from .db import (
     SessionLocal,
     Account,
+    Assignment,
     LoginSession,
     Weight,
     Training,
@@ -42,7 +43,19 @@ from .domain import (
     metric_value,
     activity_summary,
 )
-from .security import require_auth, login, fail, hasher, verify_password
+from .security import (
+    Auth,
+    current_account,
+    fail,
+    hasher,
+    login,
+    require_auth,
+    revoke_sessions,
+    sport_target,
+    verify_password,
+)
+from .accounts import account_view, router as users_router
+from .demo import ensure_demo
 from .files import validate_file, store_file, ROOT, MAX_FILE, MAX_TOTAL
 from .stats import statistics
 
@@ -56,7 +69,7 @@ class UploadRoute(APIRoute):
                 "/api/workouts",
                 "/api/workouts/preview",
             ]:
-                require_auth(request)
+                await run_in_threadpool(check_upload_access, request)
                 if request.headers.get("content-type", "").startswith(
                     "multipart/form-data"
                 ):
@@ -68,6 +81,19 @@ class UploadRoute(APIRoute):
         return handler
 
 
+def check_upload_access(request):
+    auth = require_auth(request)
+    with SessionLocal() as db:
+        if current_account(db, auth).role != "athlete":
+            fail(403, "Aquest compte no pot modificar dades esportives.")
+
+
+@asynccontextmanager
+async def lifespan(_app):
+    ensure_demo()
+    yield
+
+
 app = FastAPI(
     title="API de CardioLab",
     version="1.0.0",
@@ -75,9 +101,10 @@ app = FastAPI(
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
+    lifespan=lifespan,
 )
 app.router.route_class = UploadRoute
-Auth = Annotated[dict, Depends(require_auth)]
+app.include_router(users_router)
 
 
 @app.middleware("http")
@@ -163,37 +190,78 @@ def weight_dict(w):
     return {"id": w.id, "date": w.date.isoformat(), "kg": w.kg}
 
 
-def new_weight(db, *, id, date, kg):
-    # Els dos fluxos d’alta ja bloquegen el compte, incloent-hi les altes simultànies.
-    order = (db.scalar(select(func.max(Weight.created_order))) or 0) + 1
-    return Weight(id=id, date=date, kg=kg, created_order=order)
+def new_weight(db, space_id, *, id, date, kg):
+    # Les escriptures del mateix esportista es serialitzen amb el bloqueig del compte.
+    order = (
+        db.scalar(
+            select(func.max(Weight.created_order)).where(Weight.space_id == space_id)
+        )
+        or 0
+    ) + 1
+    return Weight(space_id=space_id, id=id, date=date, kg=kg, created_order=order)
 
 
-def weight_history(db):
+def weight_history(db, space_id):
     return [
         weight_dict(w)
-        for w in db.scalars(select(Weight).order_by(Weight.date, Weight.created_order))
+        for w in db.scalars(
+            select(Weight)
+            .where(Weight.space_id == space_id)
+            .order_by(Weight.date, Weight.created_order)
+        )
     ]
 
 
-@app.get("/api/me", summary="Consulta les dades d’usuari")
+def sample_date(db, space):
+    return db.scalar(
+        select(func.max(Training.local_date)).where(Training.space_id == space.id)
+    )
+
+
+def profile_view(db, account, space):
+    w = db.scalar(
+        select(Weight)
+        .where(Weight.space_id == space.id)
+        .order_by(Weight.date.desc(), Weight.created_order.desc())
+        .limit(1)
+    )
+    reference = sample_date(db, space) if space.sample else None
+    return {
+        "first_name": account.first_name if account else "Esportista",
+        "last_name": account.last_name if account else "de mostra",
+        "height_cm": space.height_cm,
+        "initialized": space.initialized,
+        "last_weight": weight_dict(w) if w else None,
+        "sample_date": reference.isoformat() if reference else None,
+    }
+
+
+@app.get("/api/me", summary="Consulta la identitat i els permisos vigents")
 def me(auth: Auth):
     with SessionLocal() as db:
-        a = db.get(Account, auth["account_id"])
-        w = db.scalar(
-            select(Weight)
-            .order_by(Weight.date.desc(), Weight.created_order.desc())
-            .limit(1)
-        )
-        return {
-            "username": a.username,
-            "first_name": a.first_name,
-            "last_name": a.last_name,
-            "height_cm": a.height_cm,
-            "initialized": a.initialized,
-            "last_weight": weight_dict(w) if w else None,
-            "csrf": auth["csrf"],
-        }
+        account = current_account(db, auth)
+        result = {**account_view(account), "csrf": auth["csrf"], "initialized": True}
+        if account.role == "athlete":
+            result.update(profile_view(db, *sport_target(db, auth)))
+        if account.role == "coach":
+            result["athletes"] = [
+                account_view(athlete)
+                for athlete in db.scalars(
+                    select(Account)
+                    .join(Assignment, Assignment.athlete_id == Account.id)
+                    .where(Assignment.coach_id == account.id, Account.role == "athlete")
+                    .order_by(Account.first_name, Account.last_name, Account.username)
+                )
+            ]
+        return result
+
+
+@app.get(
+    "/api/sport-profile", summary="Consulta el perfil de l’espai esportiu autoritzat"
+)
+def sport_profile(auth: Auth, athlete_id: int | None = None):
+    with SessionLocal() as db:
+        return profile_view(db, *sport_target(db, auth, athlete_id))
 
 
 class Profile(Model):
@@ -205,12 +273,10 @@ class Profile(Model):
 
 
 @app.put("/api/me", summary="Actualitza el perfil i completa el primer accés")
-def update_profile(body: Profile, auth: Auth):
+def update_profile(body: Profile, auth: Auth, athlete_id: int | None = None):
     with SessionLocal.begin() as db:
-        a = db.scalar(
-            select(Account).where(Account.id == auth["account_id"]).with_for_update()
-        )
-        if not a.initialized:
+        a, space = sport_target(db, auth, athlete_id, write=True)
+        if not space.initialized:
             if body.initial_weight_kg is None:
                 fail(422, "Cal registrar el pes inicial.")
             day = body.date or date.today()
@@ -218,13 +284,17 @@ def update_profile(body: Profile, auth: Auth):
                 fail(422, "La data del pes no pot ser futura.")
             db.add(
                 new_weight(
-                    db, id="initial-profile", date=day, kg=body.initial_weight_kg
+                    db,
+                    space.id,
+                    id="initial-profile",
+                    date=day,
+                    kg=body.initial_weight_kg,
                 )
             )
-            a.initialized = True
+            space.initialized = True
         a.first_name = body.first_name.strip()
         a.last_name = body.last_name.strip()
-        a.height_cm = body.height_cm
+        space.height_cm = body.height_cm
         if not a.first_name:
             fail(422, "Cal indicar el nom.")
     return {"message": "S’han desat les dades d’usuari."}
@@ -238,13 +308,21 @@ class PasswordChange(Model):
 @app.put("/api/password", summary="Canvia la contrasenya i invalida les sessions")
 def password_change(body: PasswordChange, auth: Auth):
     with SessionLocal.begin() as db:
-        a = db.scalar(
-            select(Account).where(Account.id == auth["account_id"]).with_for_update()
-        )
+        a = current_account(db, auth, lock=True)
+        if a.role == "admin":
+            fail(
+                403, "La contrasenya d’un administrador es gestiona des de la consola."
+            )
+        if a.role != "athlete":
+            fail(
+                403,
+                "La contrasenya d’aquest compte es gestiona des del tauler o la consola.",
+            )
         if not verify_password(body.current_password, a.password_hash):
             fail(422, "La contrasenya actual no és correcta.")
         a.password_hash = hasher.hash(body.new_password)
-        db.execute(delete(LoginSession))
+        a.revision += 1
+        revoke_sessions(db, a.id)
     return {"message": "S’ha canviat la contrasenya. Torna a iniciar la sessió."}
 
 
@@ -255,31 +333,31 @@ class Weighing(Model):
 
 
 @app.post("/api/weights", summary="Registra o corregeix un pesatge")
-def add_weight(body: Weighing, auth: Auth):
+def add_weight(body: Weighing, auth: Auth, athlete_id: int | None = None):
     if body.date > date.today():
         fail(422, "La data del pes no pot ser futura.")
     with SessionLocal.begin() as db:
-        db.scalar(
-            select(Account).where(Account.id == auth["account_id"]).with_for_update()
-        )
-        w = db.get(Weight, body.id)
+        _, space = sport_target(db, auth, athlete_id, write=True)
+        w = db.get(Weight, (space.id, body.id))
         if w:
             w.date, w.kg = body.date, body.kg
         else:
-            db.add(new_weight(db, id=body.id, date=body.date, kg=body.kg))
+            db.add(new_weight(db, space.id, id=body.id, date=body.date, kg=body.kg))
     return body.model_dump(mode="json")
 
 
 @app.get("/api/weights", summary="Consulta els pesatges")
-def weights(auth: Auth):
+def weights(auth: Auth, athlete_id: int | None = None):
     with SessionLocal() as db:
-        return weight_history(db)
+        _, space = sport_target(db, auth, athlete_id)
+        return weight_history(db, space.id)
 
 
 @app.delete("/api/weights/{identifier}", summary="Suprimeix un pesatge")
-def delete_weight(identifier: str, auth: Auth):
+def delete_weight(identifier: str, auth: Auth, athlete_id: int | None = None):
     with SessionLocal.begin() as db:
-        w = db.get(Weight, identifier)
+        _, space = sport_target(db, auth, athlete_id, write=True)
+        w = db.get(Weight, (space.id, identifier))
         if not w:
             fail(404, "No s’ha trobat el pesatge.")
         db.delete(w)
@@ -306,7 +384,10 @@ def view(db, row):
             attachment_dict(a)
             for a in db.scalars(
                 select(Attachment)
-                .where(Attachment.training_id == row.id)
+                .where(
+                    Attachment.space_id == row.space_id,
+                    Attachment.training_id == row.id,
+                )
                 .order_by(Attachment.filename)
             )
         ],
@@ -345,7 +426,15 @@ def differences(old, new, path=""):
     return out
 
 
-async def prepare(document, files, imported, removed, db, expected_revision=None):
+def upload_bytes(files):
+    if len(files) > 12:
+        fail(413, "Pots afegir com a màxim 12 fitxers en cada operació.")
+    return [(upload.filename or "", upload.file.read(MAX_FILE + 1)) for upload in files]
+
+
+def prepare(
+    document, raw_files, imported, removed, db, space_id, expected_revision=None
+):
     if len(document.encode()) > 4 * 1024 * 1024:
         fail(413, "El JSON supera el límit de 4 MiB.")
     patch = parse_json(document)
@@ -353,10 +442,14 @@ async def prepare(document, files, imported, removed, db, expected_revision=None
         fail(422, "Cal un identificador estable de sessió.")
     if not isinstance(patch["id"], str) or len(patch["id"]) > 80:
         fail(422, "L’identificador de sessió no és vàlid.")
-    existing = db.get(Training, patch["id"])
+    existing = db.get(Training, (space_id, patch["id"]))
     external = patch.get("garmin_id")
     match = (
-        db.scalar(select(Training).where(Training.garmin_id == external))
+        db.scalar(
+            select(Training).where(
+                Training.space_id == space_id, Training.garmin_id == external
+            )
+        )
         if isinstance(external, str)
         else None
     )
@@ -399,19 +492,19 @@ async def prepare(document, files, imported, removed, db, expected_revision=None
         fail(422, "La llista de fitxers per suprimir no és vàlida.")
     current = (
         list(
-            db.scalars(select(Attachment).where(Attachment.training_id == existing.id))
+            db.scalars(
+                select(Attachment).where(
+                    Attachment.space_id == space_id,
+                    Attachment.training_id == existing.id,
+                )
+            )
         )
         if existing
         else []
     )
     if any(x not in [a.id for a in current] for x in removals):
         fail(422, "Un fitxer per suprimir no pertany a la sessió.")
-    prepared = []
-    if len(files) > 12:
-        fail(413, "Pots afegir com a màxim 12 fitxers en cada operació.")
-    for upload in files:
-        content = await upload.read(MAX_FILE + 1)
-        prepared.append(validate_file(upload.filename or "", content))
+    prepared = [validate_file(filename, content) for filename, content in raw_files]
     if imported:
         prepared.append(
             validate_file(
@@ -425,7 +518,10 @@ async def prepare(document, files, imported, removed, db, expected_revision=None
     if sum(f["size"] for f in prepared) > MAX_TOTAL:
         fail(413, "El conjunt de fitxers supera els 40 MiB.")
     for other in db.scalars(
-        select(Training).where(Training.local_date == normalized["local_date"])
+        select(Training).where(
+            Training.space_id == space_id,
+            Training.local_date == normalized["local_date"],
+        )
     ):
         if other.id != normalized["id"] and metric_value(
             other.document, "duration_s"
@@ -448,17 +544,20 @@ async def prepare(document, files, imported, removed, db, expected_revision=None
 @app.post(
     "/api/workouts/preview", summary="Valida i previsualitza una sessió sense desar-la"
 )
-async def preview(
+def preview(
     auth: Auth,
     document: str = Form(...),
     files: list[UploadFile] = File(default=[]),
     imported: bool = Form(False),
     removed: str = Form("[]"),
     expected_revision: int | None = Form(None),
+    athlete_id: int | None = None,
 ):
-    with SessionLocal() as db:
-        doc, existing, prepared, current, removals, warnings, changes = await prepare(
-            document, files, imported, removed, db, expected_revision
+    raw_files = upload_bytes(files)
+    with SessionLocal.begin() as db:
+        _, space = sport_target(db, auth, athlete_id, write=True)
+        doc, existing, prepared, current, removals, warnings, changes = prepare(
+            document, raw_files, imported, removed, db, space.id, expected_revision
         )
         return {
             "document": doc,
@@ -474,7 +573,7 @@ async def preview(
 @app.post(
     "/api/workouts", summary="Confirma de manera atòmica una sessió amb els fitxers"
 )
-async def save_workout(
+def save_workout(
     auth: Auth,
     document: str = Form(...),
     request_id: str = Form(...),
@@ -482,21 +581,14 @@ async def save_workout(
     files: list[UploadFile] = File(default=[]),
     imported: bool = Form(False),
     removed: str = Form("[]"),
+    athlete_id: int | None = None,
 ):
     if not 1 <= len(request_id) <= 80:
         fail(422, "L’identificador d’operació no és vàlid.")
-    if len(files) > 12:
-        fail(413, "Pots afegir com a màxim 12 fitxers en cada operació.")
+    raw_files = upload_bytes(files)
     with SessionLocal.begin() as db:
-        db.scalar(
-            select(Account).where(Account.id == auth["account_id"]).with_for_update()
-        )
-        # Llegim els bytes una vegada: la signatura representa l’operació, no l’estat actual.
-        raw_files = []
-        for upload in files:
-            body = await upload.read(MAX_FILE + 1)
-            raw_files.append((upload.filename, body))
-            await upload.seek(0)
+        _, space = sport_target(db, auth, athlete_id, write=True)
+        # La signatura representa l’operació rebuda, independentment de l’estat actual.
         signature = hashlib.sha256(
             document.encode()
             + json.dumps(
@@ -509,7 +601,7 @@ async def save_workout(
                 sort_keys=True,
             ).encode()
         ).hexdigest()
-        receipt = db.get(Receipt, request_id)
+        receipt = db.get(Receipt, (space.id, request_id))
         if receipt:
             if receipt.digest != signature:
                 fail(
@@ -517,8 +609,8 @@ async def save_workout(
                     "L’identificador d’operació ja s’ha utilitzat amb altres dades.",
                 )
             return receipt.response
-        doc, existing, prepared, current, removals, warnings, changes = await prepare(
-            document, files, imported, removed, db, expected_revision
+        doc, existing, prepared, current, removals, warnings, changes = prepare(
+            document, raw_files, imported, removed, db, space.id, expected_revision
         )
         if existing:
             row = existing
@@ -534,6 +626,7 @@ async def save_workout(
             row.garmin_id = doc["garmin_id"]
         else:
             row = Training(
+                space_id=space.id,
                 id=doc["id"],
                 garmin_id=doc["garmin_id"],
                 local_date=date.fromisoformat(doc["local_date"]),
@@ -555,6 +648,7 @@ async def save_workout(
             )  # Escritura durable abans de la transacció; els orfes no són accessibles.
             db.add(
                 Attachment(
+                    space_id=space.id,
                     id=uuid.uuid4().hex,
                     training_id=row.id,
                     **{k: v for k, v in file.items() if k != "content"},
@@ -565,16 +659,20 @@ async def save_workout(
         answer = view(db, row)
         db.add(
             Receipt(
-                key=request_id, digest=signature, training_id=row.id, response=answer
+                space_id=space.id,
+                key=request_id,
+                digest=signature,
+                training_id=row.id,
+                response=answer,
             )
         )
         return answer
 
 
-def selection(db, start=None, end=None, day=None, order="desc"):
+def selection(db, space_id, start=None, end=None, day=None, order="desc"):
     if start and end and start > end:
         fail(422, "La data inicial no pot ser posterior a la final.")
-    stmt = select(Training)
+    stmt = select(Training).where(Training.space_id == space_id)
     if start:
         stmt = stmt.where(Training.local_date >= start)
     if end:
@@ -595,9 +693,13 @@ def workouts(
     end: date | None = None,
     day: date | None = None,
     order: str = "desc",
+    athlete_id: int | None = None,
 ):
     with SessionLocal() as db:
-        return [view(db, row) for row in selection(db, start, end, day, order)]
+        _, space = sport_target(db, auth, athlete_id)
+        return [
+            view(db, row) for row in selection(db, space.id, start, end, day, order)
+        ]
 
 
 CSV_COLUMNS = [
@@ -716,24 +818,30 @@ def export_all(
     start: date | None = None,
     end: date | None = None,
     day: date | None = None,
+    athlete_id: int | None = None,
 ):
     with SessionLocal() as db:
-        return export_rows(selection(db, start, end, day), format)
+        _, space = sport_target(db, auth, athlete_id)
+        return export_rows(selection(db, space.id, start, end, day), format)
 
 
 @app.get("/api/workouts/{identifier}", summary="Consulta el detall d’una sessió")
-def get_workout(identifier: str, auth: Auth):
+def get_workout(identifier: str, auth: Auth, athlete_id: int | None = None):
     with SessionLocal() as db:
-        row = db.get(Training, identifier)
+        _, space = sport_target(db, auth, athlete_id)
+        row = db.get(Training, (space.id, identifier))
         if not row:
             fail(404, "No s’ha trobat la sessió.")
         return view(db, row)
 
 
 @app.get("/api/workouts/{identifier}/export", summary="Exporta una sessió")
-def export_workout(identifier: str, auth: Auth, format: str = "json"):
+def export_workout(
+    identifier: str, auth: Auth, format: str = "json", athlete_id: int | None = None
+):
     with SessionLocal() as db:
-        row = db.get(Training, identifier)
+        _, space = sport_target(db, auth, athlete_id)
+        row = db.get(Training, (space.id, identifier))
         if not row:
             fail(404, "No s’ha trobat la sessió.")
         return export_rows([row], format, True)
@@ -743,26 +851,36 @@ def export_workout(identifier: str, auth: Auth, format: str = "json"):
     "/api/workouts/{identifier}",
     summary="Suprimeix la sessió i els vincles dels seus fitxers",
 )
-def remove_workout(identifier: str, auth: Auth, revision: int):
+def remove_workout(
+    identifier: str, auth: Auth, revision: int, athlete_id: int | None = None
+):
     with SessionLocal.begin() as db:
-        db.scalar(
-            select(Account).where(Account.id == auth["account_id"]).with_for_update()
-        )
-        row = db.get(Training, identifier)
+        _, space = sport_target(db, auth, athlete_id, write=True)
+        row = db.get(Training, (space.id, identifier))
         if not row:
             fail(404, "No s’ha trobat la sessió.")
         if row.revision != revision:
             fail(409, "La sessió ha canviat. Torna a carregar-la abans de suprimir-la.")
-        db.execute(delete(Attachment).where(Attachment.training_id == identifier))
-        db.execute(delete(Receipt).where(Receipt.training_id == identifier))
+        db.execute(
+            delete(Receipt).where(
+                Receipt.space_id == space.id, Receipt.training_id == identifier
+            )
+        )
         db.delete(row)
     return {"message": "S’ha suprimit la sessió."}
 
 
 @app.get("/api/attachments/{identifier}", summary="Descarrega un fitxer privat")
-def attachment(identifier: str, auth: Auth, inline: bool = False):
+def attachment(
+    identifier: str, auth: Auth, inline: bool = False, athlete_id: int | None = None
+):
     with SessionLocal() as db:
-        a = db.get(Attachment, identifier)
+        _, space = sport_target(db, auth, athlete_id)
+        a = db.scalar(
+            select(Attachment).where(
+                Attachment.id == identifier, Attachment.space_id == space.id
+            )
+        )
         if not a or not (ROOT / a.digest).is_file():
             fail(404, "No s’ha trobat el fitxer.")
         response = FileResponse(
@@ -778,19 +896,30 @@ def attachment(identifier: str, auth: Auth, inline: bool = False):
 
 
 @app.get("/api/statistics", summary="Calcula volum, evolució, resposta cardíaca i pes")
-def stats(auth: Auth, start: date | None = None, end: date | None = None):
-    end = end or date.today()
-    start = start or end - timedelta(days=89)
-    if start > end or (end - start).days > 3660:
-        fail(422, "El període ha de tenir entre 1 dia i 10 anys.")
+def stats(
+    auth: Auth,
+    start: date | None = None,
+    end: date | None = None,
+    athlete_id: int | None = None,
+):
     with SessionLocal() as db:
+        _, space = sport_target(db, auth, athlete_id)
+        reference = sample_date(db, space) if space.sample else None
+        end = end or reference or date.today()
+        start = start or end - timedelta(days=89)
+        if start > end or (end - start).days > 3660:
+            fail(422, "El període ha de tenir entre 1 dia i 10 anys.")
         docs = [
             r.document
             for r in db.scalars(
-                select(Training).order_by(Training.local_date, Training.id)
+                select(Training)
+                .where(Training.space_id == space.id)
+                .order_by(Training.local_date, Training.id)
             )
         ]
-        return statistics(docs, weight_history(db), start, end)
+        return statistics(
+            docs, weight_history(db, space.id), start, end, today=reference
+        )
 
 
 @app.get("/api/metrics", summary="Consulta les mètriques i unitats del contracte")
@@ -825,9 +954,13 @@ def docs(auth: Auth):
 
 
 @app.get("/api/compare", summary="Compara dues sessions amb diferències descriptives")
-def compare_sessions(auth: Auth, first: str, second: str):
+def compare_sessions(
+    auth: Auth, first: str, second: str, athlete_id: int | None = None
+):
     with SessionLocal() as db:
-        a, b = db.get(Training, first), db.get(Training, second)
+        _, space = sport_target(db, auth, athlete_id)
+        a = db.get(Training, (space.id, first))
+        b = db.get(Training, (space.id, second))
         if not a or not b:
             fail(404, "No s’ha trobat una de les sessions.")
         return {
