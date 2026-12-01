@@ -21,6 +21,8 @@ A partir del tauler es pot passar d’esportista a entrenador i viceversa. El co
 
 El botó **Afegir** obre el formulari d’alta en una finestra modal amb el rol de la secció. Si hi ha un error en crear el compte, el formulari mostra l’error i conserva els camps. Per editar un compte existent, el ✓ desa la fila i la ✕ descarta l’esborrany.
 
+El tauler permet editar el nom i els cognoms d’esportistes, entrenadors i convidats. La columna **Esportistes assignats** apareix a **Entrenadors**. En canviar un esportista a entrenador, les assignacions es poden triar abans de desar el canvi de rol.
+
 Els noms d’usuari es normalitzen a minúscules i admeten lletres sense accents, números, punts, guions i guions baixos. El restabliment de contrasenya invalida totes les sessions del compte afectat. En eliminar un compte es retiren les seves sessions, assignacions, espai privat i metadades. Si diversos espais fan servir el mateix fitxer físic, el fitxer continua disponible per a les referències que es conserven. La neteja d’adjunts orfes es fa amb el backend aturat. [Ordres de neteja i procediment de còpies](../README.md#administració-i-seguretat).
 
 ## Mostra del convidat
