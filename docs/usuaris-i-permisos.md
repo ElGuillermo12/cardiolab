@@ -25,6 +25,8 @@ El tauler permet editar el nom i els cognoms d’esportistes, entrenadors i conv
 
 Els noms d’usuari es normalitzen a minúscules i admeten lletres sense accents, números, punts, guions i guions baixos. El restabliment de contrasenya invalida totes les sessions del compte afectat. En eliminar un compte es retiren les seves sessions, assignacions, espai privat i metadades. Si diversos espais fan servir el mateix fitxer físic, el fitxer continua disponible per a les referències que es conserven. La neteja d’adjunts orfes es fa amb el backend aturat. [Ordres de neteja i procediment de còpies](../README.md#administració-i-seguretat).
 
+Quan un esportista canvia el nom o els cognoms des del perfil, també s’actualitza la revisió del compte. Si una fila del tauler s’havia obert abans del canvi, cal recarregar el llistat abans de desar-la.
+
 ## Mostra del convidat
 
 La mostra té un espai estable a MariaDB i un CSV fictici al volum privat d’adjunts. Es crea una vegada, fins i tot si encara no hi ha cap compte convidat. Inclou el perfil, tres sessions amb objectius i resultats, mostres temporals per als gràfics i tres pesatges. El període inicial dels gràfics es calcula a partir de la data de l’última sessió de mostra. Els filtres manuals continuen funcionant.

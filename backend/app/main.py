@@ -292,11 +292,13 @@ def update_profile(body: Profile, auth: Auth, athlete_id: int | None = None):
                 )
             )
             space.initialized = True
-        a.first_name = body.first_name.strip()
-        a.last_name = body.last_name.strip()
-        space.height_cm = body.height_cm
-        if not a.first_name:
+        first_name, last_name = body.first_name.strip(), body.last_name.strip()
+        if not first_name:
             fail(422, "Cal indicar el nom.")
+        if (a.first_name, a.last_name) != (first_name, last_name):
+            a.first_name, a.last_name = first_name, last_name
+            a.revision += 1
+        space.height_cm = body.height_cm
     return {"message": "S’han desat les dades d’usuari."}
 
 
