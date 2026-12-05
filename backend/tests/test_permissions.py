@@ -198,6 +198,10 @@ def test_two_athletes_share_identifiers_and_blobs_without_sharing_data(logged):
         coach_client = login(stack, coach["username"])
         with SessionLocal() as db:
             space = db.get(Account, athlete_b["id"]).space_id
+        athlete_b = next(
+            user for user in administrator.get("/api/users").json()
+            if user["id"] == athlete_b["id"]
+        )
         assert remove(administrator, athlete_b).status_code == 200
         assert b.get("/api/me").status_code == 401
         assert coach_client.get("/api/me").json()["athletes"] == []
@@ -287,6 +291,10 @@ def test_coach_assignments_revocation_and_role_changes(logged):
             )
         assert c2.get(endpoint, params=scope_a).status_code == 200
 
+        a = next(
+            user for user in administrator.get("/api/users").json()
+            if user["id"] == a["id"]
+        )
         changed = edit(administrator, a, role="coach", athlete_ids=[b["id"]])
         assert changed.status_code == 200, changed.text
         assert logged.get("/api/me").json()["role"] == "coach"
@@ -356,6 +364,36 @@ def test_admin_edits_managed_user_name(role):
         assert updated["role"] == role
         assert updated["revision"] == user["revision"] + 1
         assert updated in administrator.get("/api/users").json()
+
+
+def test_profile_name_change_invalidates_stale_admin_edit(logged):
+    with ExitStack() as stack:
+        administrator, _ = admin(stack)
+        assert logged.put("/api/me", json=PROFILE).status_code == 200
+        stale = next(
+            user for user in administrator.get("/api/users").json()
+            if user["username"] == "prova"
+        )
+        # L’alçada i els espais sobrants no canvien les dades que edita el tauler.
+        height_only = {**PROFILE, "first_name": f" {PROFILE['first_name']} ", "height_cm": 176}
+        assert logged.put("/api/me", json=height_only).status_code == 200
+        assert stale in administrator.get("/api/users").json()
+
+        assert logged.put("/api/me", json={**height_only, "last_name": "Actualitzat"}).status_code == 200
+        conflict = edit(
+            administrator, stale, username="nom-nou",
+            first_name=stale["first_name"], last_name=stale["last_name"],
+        )
+        assert conflict.status_code == 409, conflict.text
+        assert "Recarrega el llistat" in conflict.json()["detail"]
+        fresh = next(
+            user for user in administrator.get("/api/users").json()
+            if user["id"] == stale["id"]
+        )
+        assert fresh == {**stale, "last_name": "Actualitzat", "revision": stale["revision"] + 1}
+        saved = edit(administrator, fresh, username="nom-nou")
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["last_name"] == "Actualitzat"
 
 
 def test_concurrent_guest_and_persistent_sample():
