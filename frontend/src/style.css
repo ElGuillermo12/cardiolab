@@ -959,14 +959,14 @@ td a {
 .modal .actions {
   margin-top: 1.5rem;
 }
-.create-user-dialog {
+.native-dialog {
   position: fixed;
   inset: 0;
   margin: auto;
   width: calc(100% - 2rem);
   color: inherit;
 }
-.create-user-dialog::backdrop {
+.native-dialog::backdrop {
   background: #0a163a99;
   backdrop-filter: blur(3px);
 }
@@ -1012,6 +1012,19 @@ td a {
 }
 .registration-mode {
   margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+}
+.garmin-settings {
+  margin-bottom: 1.3rem;
+}
+.garmin-import-option {
+  padding-bottom: 0.35rem;
+}
+.garmin-import-option button {
+  opacity: 1;
+}
+.garmin-import-option p {
+  margin: 0 0.8rem;
 }
 .upload-zone {
   border: 1.5px dashed #b8b9d1;
@@ -1579,6 +1592,9 @@ td a {
     flex: 1;
     font-size: 0.8rem;
     padding: 0.7rem 0.5rem;
+  }
+  .garmin-import-option {
+    flex-basis: 100%;
   }
   .upload-zone {
     padding: 2rem 1rem;

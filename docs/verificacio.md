@@ -2,6 +2,13 @@
 
 Les comprovacions de la VM utilitzen dades fictícies. Les comprovacions específiques del VPS corresponen al propietari.
 
+## Garmin Connect
+
+- **49 proves de backend superades.** Amb claus fictícies i respostes simulades s’han comprovat els permisos, el xifratge, el desament concurrent, l’eliminació i la substitució, els errors de connexió i que les respostes i els logs exclouen la clau i el token.
+- **Set fluxos Playwright superats** amb Chromium, Vite i MariaDB. El flux de Garmin comprova el perfil i el selector de registre, la persistència de l’estat després de recarregar, la confirmació d’eliminació, els dos temes i la vista a 390 px. TypeScript i Vite han compilat correctament.
+- **Migració de MariaDB 11.4 `003 → 004`.** Un projecte Compose aïllat ha conservat els comptes, dues sessions d’accés vigents, el perfil, un entrenament, un pesatge i els bytes de l’adjunt. Amb el secret absent, l’API esportiva ha continuat funcionant. En afegir el secret i recrear el backend sobre els mateixos volums, Garmin ha quedat disponible. Dues altes simultànies han retornat `201` i `409`.
+- Configuració Compose de producció validada. El patró de la jail pública s’ha comprovat amb registres JSON sintètics. La prova d’intercanvi amb una clau real queda per al VPS.
+
 ## Revisions d’assignacions i perfil esportiu
 
 - **33 proves de backend superades.** Les noves regressions comproven que la baixa o el canvi de rol d’un esportista invalida els esborranys oberts dels entrenadors afectats. Les peticions amb una revisió antiga retornen `409`, fins i tot si l’esportista recupera el seu rol. També s’ha verificat amb dos administradors a MariaDB.

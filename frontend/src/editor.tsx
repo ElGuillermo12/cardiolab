@@ -16,6 +16,7 @@ import {
   type Target,
 } from "./data";
 import { ErrorBox, Heading, Loading } from "./ui";
+import { GarminImportOption } from "./garmin";
 function StructuredField({
   label,
   value,
@@ -293,7 +294,10 @@ export function Editor({ identifier }: { identifier?: string }) {
       />
       <ErrorBox text={error} />
       <div className="segmented registration-mode">
+        {!identifier && <GarminImportOption />}
         <button
+          type="button"
+          aria-pressed={mode === "upload"}
           className={mode === "upload" ? "active" : ""}
           onClick={() => setMode("upload")}
         >
@@ -301,6 +305,8 @@ export function Editor({ identifier }: { identifier?: string }) {
           Puja fitxers
         </button>
         <button
+          type="button"
+          aria-pressed={mode === "manual"}
           className={mode === "manual" ? "active" : ""}
           onClick={() => setMode("manual")}
         >

@@ -30,6 +30,65 @@ async function login(page: Page) {
   return me.csrf;
 }
 
+test("Garmin Connect des del perfil i entrada del registre", async ({ page }) => {
+  test.skip(process.env.CARDIOLAB_TEST_GARMIN !== "yes", "Cal habilitar Garmin a la base de proves.");
+  await login(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const upload = page.getByRole("button", { name: "Puja fitxers", exact: true });
+  const importGarmin = page.getByRole("button", { name: "Importa de Garmin Connect" });
+  await page.goto("/#/register");
+  await expect(importGarmin).toBeDisabled();
+  await expect(page.getByText("Afegeix una clau a Dades d’usuari.")).toBeVisible();
+  await expect(upload).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Introdueix les dades manualment" }).click();
+  await expect(upload).toHaveAttribute("aria-pressed", "false");
+
+  await page.goto("/#/profile");
+  const section = page.getByRole("region", { name: "Garmin Connect" });
+  const input = section.getByLabel("Clau API personal de Garmin");
+  await expect(input).toHaveAttribute("type", "password");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: "Activa el tema fosc" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  const fakeKey = "clau-de-prova-de-garmin";
+  await input.fill(fakeKey);
+  await section.getByRole("button", { name: "Desa la clau" }).click();
+  await expect(section.getByText("Clau desada", { exact: true })).toBeVisible();
+  await expect(input).toHaveCount(0);
+  await page.reload();
+  await expect(section.getByText("Clau desada", { exact: true })).toBeVisible();
+  await expect(input).toHaveCount(0);
+  for (const storage of ["localStorage", "sessionStorage"] as const) {
+    expect(await page.evaluate((name) => JSON.stringify(window[name]), storage)).not.toContain(fakeKey);
+  }
+  await page.route("**/api/garmin/test", (route) => route.fulfill({
+    status: 422, json: { detail: "Garmin ha rebutjat la clau. Comprova que sigui vigent." },
+  }));
+  await section.getByRole("button", { name: "Prova la connexió" }).click();
+  await expect(section.getByRole("alert")).toContainText("Garmin ha rebutjat la clau");
+  await page.unroute("**/api/garmin/test");
+  await page.route("**/api/garmin/test", (route) => route.fulfill({
+    json: { message: "Connexió amb Garmin Connect correcta." },
+  }));
+  await section.getByRole("button", { name: "Prova la connexió" }).click();
+  await expect(section.getByRole("status")).toContainText("Connexió amb Garmin Connect correcta.");
+
+  await page.goto("/#/register");
+  await expect(importGarmin).toBeDisabled();
+  await expect(page.getByText("Importació de Garmin pendent d’activar.")).toBeVisible();
+  await expect(upload).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/#/profile");
+  const remove = section.getByRole("button", { name: "Elimina la clau", exact: true });
+  await remove.click();
+  const dialog = page.getByRole("dialog", { name: "Vols eliminar la clau de Garmin?" });
+  await dialog.getByRole("button", { name: "Cancel·la" }).click();
+  await expect(section.getByText("Clau desada", { exact: true })).toBeVisible();
+  await remove.click();
+  await dialog.getByRole("button", { name: "Elimina la clau" }).click();
+  await expect(input).toHaveValue("");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
 test("regressions de revisió, comparació, trams i exportació", async ({ page, context }) => {
   const csrf = await login(page);
   const prefix = `revisio-${randomUUID()}`;
