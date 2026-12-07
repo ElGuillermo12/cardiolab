@@ -2,6 +2,10 @@
 
 A **Dades d’usuari → Garmin Connect**, cada esportista pot desar la seva clau personal i provar la connexió. L’obtenció d’un token confirma que Garmin ha acceptat la clau. En aquesta fase el token es descarta al servidor després de la prova. Les sessions ja registrades es conserven quan es desconnecta Garmin. L’opció d’importació de Garmin queda pendent d’activar i **Puja fitxers** és la selecció inicial. [Documentació de Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
 
+En desar una clau, indica la data de creació i la validesa triada a Garmin, o copia directament la data de caducitat que hi figura. Amb la primera opció, el formulari proposa la data d’avui i una validesa d’un any. Si falten 30 dies o menys, la targeta destaca la caducitat. Quan la data ja ha passat, es mostra «Clau caducada».
+
+La migració `005` conserva les claus existents. Fes servir **Indica la caducitat** per completar la data i **Prova la connexió** per registrar la primera comprovació amb aquest seguiment. En les comprovacions posteriors, la data d’últim èxit només canvia quan Garmin accepta la clau.
+
 ## Secret de xifratge al VPS
 
 Segueix el [procediment d’actualització que conserva la base de dades i els adjunts](../README.md#actualització-conservant-bd-i-adjunts). La migració `004` afegeix la taula `garmin_credentials` als volums existents. Configura el secret **abans** d’arrencar el backend nou. Si ja hi ha un valor a `.env`, conserva’l.
