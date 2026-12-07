@@ -57,6 +57,7 @@ from .security import (
 from .accounts import account_view, router as users_router
 from .demo import ensure_demo
 from .files import validate_file, store_file, ROOT, MAX_FILE, MAX_TOTAL
+from .garmin import router as garmin_router
 from .stats import statistics
 
 
@@ -105,6 +106,7 @@ app = FastAPI(
 )
 app.router.route_class = UploadRoute
 app.include_router(users_router)
+app.include_router(garmin_router)
 
 
 @app.middleware("http")

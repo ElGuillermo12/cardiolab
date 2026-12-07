@@ -9,6 +9,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     JSON,
+    LargeBinary,
     ForeignKey,
     ForeignKeyConstraint,
     CheckConstraint,
@@ -82,6 +83,14 @@ class Account(Base):
         ),
         {"sqlite_autoincrement": True},
     )
+
+
+class GarminCredential(Base):
+    __tablename__ = "garmin_credentials"
+    account_id: Mapped[int] = mapped_column(
+        ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
+    )
+    encrypted_key: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class Assignment(Base):

@@ -17,6 +17,7 @@ import { Heading, ErrorBox, Loading, Stat, Plot, useLoad, Empty } from "./ui";
 import { PeriodFilters } from "./sessions";
 import { ProfileWeightHistory, WeightHistory } from "./weight-history";
 import { useSport, workoutPath } from "./sport";
+import { GarminSettings } from "./garmin";
 
 export type SportProfile = {
   first_name: string;
@@ -75,6 +76,7 @@ export function Profile({
             : "Dades del compte i mesures corporals."
         }
       />
+      {!initial && <GarminSettings />}
       <ErrorBox text={error} />
       {message && (
         <p role="status" className="notice success">

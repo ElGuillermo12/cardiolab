@@ -1,0 +1,43 @@
+# Garmin Connect Personal API
+
+A **Dades d’usuari → Garmin Connect**, cada esportista pot desar la seva clau personal i provar la connexió. L’obtenció d’un token confirma que Garmin ha acceptat la clau. En aquesta fase el token es descarta al servidor després de la prova. Les sessions ja registrades es conserven quan es desconnecta Garmin. L’opció d’importació de Garmin queda pendent d’activar i **Puja fitxers** és la selecció inicial. [Documentació de Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
+
+## Secret de xifratge al VPS
+
+Segueix el [procediment d’actualització que conserva la base de dades i els adjunts](../README.md#actualització-conservant-bd-i-adjunts). La migració `004` afegeix la taula `garmin_credentials` als volums existents. Configura el secret **abans** d’arrencar el backend nou. Si ja hi ha un valor a `.env`, conserva’l.
+
+```sh
+cd ~/cardiolab
+(
+  set -eu
+  umask 077
+  test -f .env
+  chmod 600 .env
+  if grep -q '^GARMIN_ENCRYPTION_KEY=' .env; then
+    printf '%s\n' 'GARMIN_ENCRYPTION_KEY ja és a .env. Conserva el valor existent.'
+  else
+    clau=$(openssl rand -base64 32)
+    printf '\nGARMIN_ENCRYPTION_KEY=%s\n' "$(printf '%s' "$clau" | tr '+/' '-_')" >> .env
+  fi
+)
+```
+
+Aquest secret del servidor és diferent de la clau personal que introdueix cada esportista. CardioLab xifra les claus personals amb Fernet i desa només el contingut xifrat a MariaDB. El backend rep el secret des de `.env`. Desa’n una còpia al gestor de secrets, separada del bolcat de MariaDB i dels adjunts, i conserva el mateix valor entre reinicis i versions. En una restauració, recupera el secret que correspon a la còpia abans d’arrencar el backend. Si es perd, caldrà tornar a introduir les claus personals afectades. Mantén `.env` fora de Git i utilitza `docker compose … config -q` per validar la configuració.
+
+Si la versió ja està desplegada i acabes d’afegir el secret, aplica’l recreant el backend sobre els mateixos volums.
+
+```sh
+cd ~/cardiolab
+docker compose -p cardiolab -f compose.yaml -f compose.prod.yaml up -d --wait backend
+```
+
+El backend necessita sortida HTTPS cap a `personal.connectapi.garmin.com`. Compose li proporciona sortida a través de la xarxa `garmin_egress`. MariaDB continua a la xarxa interna. La configuració de Traefik i el senyal de Fail2Ban es mantenen. [Referència de Fail2Ban](FAIL2BAN-VPS.md)
+
+## Comprovació amb una clau real al VPS
+
+1. Obre CardioLab amb el teu compte d’esportista i ves a **Dades d’usuari → Garmin Connect**.
+2. Introdueix la clau personal i prem **Desa la clau**. Hauries de veure **Clau desada**.
+3. Prem **Prova la connexió**. Amb una clau vàlida i Garmin disponible, apareix «Connexió amb Garmin Connect correcta». Una clau rebutjada o una incidència temporal mostren avisos diferents.
+4. Recarrega la pàgina i comprova que continua indicant **Clau desada** i que el camp ha desaparegut. A **Registra una sessió**, **Puja fitxers** segueix seleccionada.
+
+Per provar la baixa i la substitució, utilitza un compte de prova amb una clau fictícia. Eliminar la clau de CardioLab desconnecta el compte local. Si també la vols revocar a Garmin, fes-ho a la configuració de Garmin Connect. [Gestió de la clau a Garmin](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)

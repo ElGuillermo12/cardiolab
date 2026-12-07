@@ -25,9 +25,10 @@ assert config["name"] == "cardiolab"
 for service in config["services"].values():
     assert not service.get("ports")
 assert set(config["services"]["web"]["networks"]) == {"private", "proxy"}
-for name in ["db", "backend"]:
-    assert set(config["services"][name]["networks"]) == {"private"}
+assert set(config["services"]["db"]["networks"]) == {"private"}
+assert set(config["services"]["backend"]["networks"]) == {"private", "garmin_egress"}
 assert config["networks"]["private"]["internal"]
+assert not config["networks"]["garmin_egress"].get("internal", False)
 assert config["networks"]["proxy"]["external"]
 assert config["volumes"]["database"]["name"] == "cardiolab_database"
 assert config["volumes"]["attachments"]["name"] == "cardiolab_attachments"

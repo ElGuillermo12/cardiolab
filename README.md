@@ -10,6 +10,8 @@ Registre privat d’entrenaments cardiovasculars, íntegrament en català (`ca-E
 - Exportació individual, del filtre o completa a CSV/JSON. Estadístiques calculades al backend amb setmanes sense activitat, trot confirmat, resposta cardíaca comparable, comparació de sessions i evolució del pes.
 - Disseny adaptable, tema clar/fosc persistent, unitats i formats catalans. Els textos aportats per l’usuari es conserven literalment.
 
+Garmin Connect permet desar i provar una clau personal des de Dades d’usuari. [Configuració del secret al VPS i prova de connexió](docs/garmin-connect.md).
+
 No s’inclouen IA, MCP, PWA, temporitzador, sincronització amb Garmin ni lectura automàtica de FIT, CSV o captures. [Origen dels gràfics i de les dades visibles](docs/origen-dades.md), [contracte JSON](docs/contracte-json.md), [criteris estadístics](docs/estadistiques.md) i [estat de verificació](docs/verificacio.md).
 
 ## Fitxers i persistència
@@ -18,7 +20,7 @@ No s’inclouen IA, MCP, PWA, temporitzador, sincronització amb Garmin ni lectu
 
 El codi font és a `frontend/` de la branca `main`. GitHub Actions prepara la branca `production` amb el codi i el frontend compilat a `deploy/web/`. Al VPS, Nginx llegeix aquest directori des d’un muntatge de només lectura.
 
-MariaDB guarda els comptes, els espais esportius, les assignacions, les sessions d’accés, intents de login, pesatges, sessions d’entrenament, metadades d’adjunts i rebuts d’operació. El document normalitzat de cada sessió es desa en una columna JSON amb pla, objectius, trams, resultat i fonts. Els identificadors de sessió i Garmin són únics dins de cada espai esportiu. Alembic gestiona les migracions versionades; no es modifica l’esquema amb `create_all` en producció. Els fitxers són blobs per SHA-256 en un volum privat; no hi ha cap ruta estàtica cap als adjunts.
+MariaDB guarda les credencials personals de Garmin xifrades, els comptes, els espais esportius, les assignacions, les sessions d’accés, intents de login, pesatges, sessions d’entrenament, metadades d’adjunts i rebuts d’operació. El document normalitzat de cada sessió es desa en una columna JSON amb pla, objectius, trams, resultat i fonts. Els identificadors de sessió i Garmin són únics dins de cada espai esportiu. Alembic gestiona les migracions versionades; no es modifica l’esquema amb `create_all` en producció. Els fitxers són blobs per SHA-256 en un volum privat; no hi ha cap ruta estàtica cap als adjunts.
 
 ## Arrencada a la VM
 
@@ -147,6 +149,8 @@ El web i l’API queden aturats mentre es fa la còpia. Consulta els [passos de 
 
 ## Actualització conservant BD i adjunts
 
+La versió de Garmin afegeix una migració sobre els volums existents i requereix reconstruir el backend. Configura el [secret de Garmin](docs/garmin-connect.md#secret-de-xifratge-al-vps) i segueix el procediment d’actualització de l’API que hi ha més avall.
+
 El pas de la v1 de compte únic a la fase d’usuaris segueix la [reinstal·lació neta](#si-ja-hi-ha-cardiolab-v1-al-vps). A les versions posteriors, conserva els volums de la base de dades i dels adjunts.
 
 ### Canvis només a la interfície
@@ -237,7 +241,7 @@ La limitació d’intents persisteix a MariaDB: 5 intents fallits per IP en 15 m
 
 ### Comprovar la IP amb Traefik
 
-Nginx confia només en `TRUSTED_PROXY_CIDR`, resol `X-Forwarded-For` rebut del Traefik i **reemplaça** la capçalera cap al backend. Uvicorn només és accessible a la xarxa privada; confia en aquest proxy intern. No exposis el port 8000 ni connectis contenidors no fiables a aquesta xarxa.
+Nginx confia només en `TRUSTED_PROXY_CIDR`, resol `X-Forwarded-For` rebut del Traefik i **reemplaça** la capçalera cap al backend. Uvicorn rep el trànsit del web per la xarxa privada i confia en aquest proxy intern. El backend fa les peticions HTTPS a Garmin per una xarxa de sortida pròpia. No exposis el port 8000 ni connectis contenidors no fiables a aquesta xarxa.
 
 Des d’un client extern, fes un únic login fictici incorrecte i compara la IP de `auth_failed` amb `ClientHost`/`ClientAddr` de l’access log JSON del Traefik (`/var/log/traefik/access.log` dins del contenidor de Traefik existent):
 
@@ -252,7 +256,7 @@ curl -sS https://cardiolab.gserrat.cat/api/login \
   --data '{"username":"prova-inexistent","password":"ficticia"}'
 ```
 
-La IP registrada ha de continuar sent la IP real del client, no `192.0.2.123` ni la IP del contenidor. Comprova també que Traefik no confia en capçaleres arbitràries d’Internet. El propietari configurarà i provarà Fail2Ban separadament al VPS, després de validar el filtre i la IP real; no s’instal·la a la VM ni s’habilita automàticament.
+La IP registrada ha de continuar sent la IP real del client, no `192.0.2.123` ni la IP del contenidor. Comprova també que Traefik no confia en capçaleres arbitràries d’Internet. El propietari configurarà i provarà Fail2Ban separadament al VPS, després de validar el filtre i la IP real ([referència de la jail de CardioLab](docs/FAIL2BAN-VPS.md)); no s’instal·la a la VM ni s’habilita automàticament.
 
 Documentació privada: `/api/docs` (índex en català) i `/api/openapi.json`. `/api/health` és una comprovació mínima d’estat sense dades personals.
 
@@ -300,4 +304,4 @@ ALLOW_SYNTHETIC_TESTS=yes \
   sh scripts/test-browser.sh
 ```
 
-Per a la primera execució el compte pot estar sense inicialitzar: el test completa el perfil amb mesures fictícies. La bateria comprova la regressió esportiva, el tauler d’usuaris, la vista de l’entrenador i el convidat. Els escenaris de permisos requereixen les dues variables `CARDIOLAB_ADMIN_*`. Les proves no s’han d’executar contra el VPS ni contra un compte amb dades reals. Si es prova Compose local en lloc de Vite, defineix `CARDIOLAB_TEST_URL=http://localhost:8080`.
+Per a la primera execució el compte pot estar sense inicialitzar: el test completa el perfil amb mesures fictícies. La bateria comprova la regressió esportiva, el tauler d’usuaris, la vista de l’entrenador i el convidat. Els escenaris de permisos requereixen les dues variables `CARDIOLAB_ADMIN_*`. Per incloure el flux de Garmin, habilita un secret fictici al backend de proves i afegeix `CARDIOLAB_TEST_GARMIN=yes` a l’ordre. Playwright simula el resultat de la prova de connexió. Les proves no s’han d’executar contra el VPS ni contra un compte amb dades reals. Si es prova Compose local en lloc de Vite, defineix `CARDIOLAB_TEST_URL=http://localhost:8080`.

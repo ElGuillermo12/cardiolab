@@ -248,7 +248,7 @@ export function Users() {
       {creating && (
         <dialog
           ref={openDialog}
-          className="modal panel create-user-dialog"
+          className="modal panel native-dialog"
           aria-labelledby="create-user-title"
           onCancel={(event) => {
             event.preventDefault();
