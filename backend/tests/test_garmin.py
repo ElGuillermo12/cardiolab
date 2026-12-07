@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from datetime import date, datetime, timezone
 from unittest.mock import MagicMock
 
 import pytest
@@ -31,7 +32,8 @@ def test_lifecycle_and_encrypted_storage(logged, secret, caplog):
     assert post(logged, doc()).status_code == 200
     created = logged.post("/api/garmin", json={"key": KEY})
     assert created.status_code == 201
-    assert created.json() == {"available": True, "configured": True}
+    assert created.json()["available"] and created.json()["configured"]
+    assert created.json()["expires_on"] is None
     with SessionLocal() as db:
         encrypted = db.scalar(select(GarminCredential.encrypted_key))
     assert KEY.encode() not in encrypted
@@ -56,7 +58,8 @@ def test_lifecycle_and_encrypted_storage(logged, secret, caplog):
 def test_unavailable_secret_does_not_break_sports(logged, monkeypatch, secret):
     assert logged.post("/api/garmin", json={"key": KEY}).status_code == 201
     monkeypatch.delenv("GARMIN_ENCRYPTION_KEY")
-    assert logged.get("/api/garmin").json() == {"available": False, "configured": True}
+    status = logged.get("/api/garmin").json()
+    assert not status["available"] and status["configured"]
     assert logged.post("/api/garmin/test").status_code == 503
     assert logged.get("/api/workouts").status_code == 200
     assert logged.delete("/api/garmin").json() == {"available": False, "configured": False}
@@ -86,6 +89,7 @@ def test_garmin_credential_permissions(logged, secret):
             assert denied.post("/api/garmin", json={"key": NEXT_KEY}).status_code == 403
             assert denied.post("/api/garmin/test").status_code == 403
             assert denied.delete("/api/garmin").status_code == 403
+            assert denied.patch("/api/garmin", json={"expires_on": "2027-01-01"}).status_code == 403
         assert logged.get("/api/garmin").json()["configured"]
 
 
@@ -98,6 +102,38 @@ def test_concurrent_save_has_one_winner(logged, secret):
         assert sorted(future.result().status_code for future in futures) == [201, 409]
     with SessionLocal() as db:
         assert len(list(db.scalars(select(GarminCredential)))) == 1
+
+
+def test_validity_and_last_check(logged, secret, monkeypatch):
+    monkeypatch.setattr(garmin, "local_date", lambda: date(2028, 3, 1))
+    result = logged.post("/api/garmin", json={
+        "key": KEY, "schedule": {"created_on": "2028-02-29", "validity": "year"},
+    })
+    assert result.status_code == 201
+    assert result.json()["expires_on"] == "2029-02-28"
+    assert result.json()["last_checked_at"] is None
+    exchange = MagicMock()
+    monkeypatch.setattr(garmin, "exchange", exchange)
+    monkeypatch.setattr(garmin, "now", lambda: datetime(2028, 3, 1, 13, 30))
+    tested = logged.post("/api/garmin/test")
+    assert tested.status_code == 200
+    exchange.assert_called_once_with(KEY)
+    checked = tested.json()["last_checked_at"]
+    assert datetime.fromisoformat(checked) == datetime(2028, 3, 1, 13, 30, tzinfo=timezone.utc)
+    assert logged.get("/api/garmin").json()["last_checked_at"] == checked
+    exchange.side_effect = lambda key: garmin.fail(503, "Incidència temporal de prova.")
+    assert logged.post("/api/garmin/test").status_code == 503
+    assert logged.get("/api/garmin").json()["last_checked_at"] == checked
+    for expiry, days in [("2028-04-01", 31), ("2028-03-31", 30), ("2028-03-01", 0), ("2028-02-29", -1)]:
+        updated = logged.patch("/api/garmin", json={"expires_on": expiry})
+        assert updated.status_code == 200
+        assert updated.json()["days_remaining"] == days
+        assert updated.json()["created_on"] is None
+        assert updated.json()["last_checked_at"] == checked
+    assert logged.patch("/api/garmin", json={"created_on": "2028-03-02", "validity": "30"}).status_code == 422
+    assert logged.patch("/api/garmin", json={"expires_on": "2028-05-01", "key": NEXT_KEY}).status_code == 422
+    with SessionLocal() as db:
+        assert secret.decrypt(db.scalar(select(GarminCredential.encrypted_key))).decode() == KEY
 
 
 @pytest.mark.parametrize(

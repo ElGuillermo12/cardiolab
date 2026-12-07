@@ -51,9 +51,12 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
   await page.getByRole("button", { name: "Activa el tema fosc" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   const fakeKey = "clau-de-prova-de-garmin";
+  await expect(section.getByRole("combobox", { name: "Validesa", exact: true })).toHaveValue("year");
   await input.fill(fakeKey);
   await section.getByRole("button", { name: "Desa la clau" }).click();
   await expect(section.getByText("Clau desada", { exact: true })).toBeVisible();
+  await expect(section.getByText("Validesa: 1 any")).toBeVisible();
+  await expect(section.getByText(/Caduca el/)).toBeVisible();
   await expect(input).toHaveCount(0);
   await page.reload();
   await expect(section.getByText("Clau desada", { exact: true })).toBeVisible();
@@ -67,11 +70,26 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
   await section.getByRole("button", { name: "Prova la connexió" }).click();
   await expect(section.getByRole("alert")).toContainText("Garmin ha rebutjat la clau");
   await page.unroute("**/api/garmin/test");
+  const savedStatus = await (await page.request.get("/api/garmin")).json();
   await page.route("**/api/garmin/test", (route) => route.fulfill({
-    json: { message: "Connexió amb Garmin Connect correcta." },
+    json: { ...savedStatus, message: "Connexió amb Garmin Connect correcta.",
+      last_checked_at: "2026-12-07T10:00:00Z" },
   }));
   await section.getByRole("button", { name: "Prova la connexió" }).click();
   await expect(section.getByRole("status")).toContainText("Connexió amb Garmin Connect correcta.");
+  await expect(section.getByText(/Última comprovació correcta.*11:00/)).toBeVisible();
+  await section.getByRole("button", { name: "Edita la caducitat" }).click();
+  await section.getByLabel("Com vols indicar la caducitat?").selectOption("expiry");
+  const in30Days = new Date();
+  in30Days.setDate(in30Days.getDate() + 30);
+  const expiry = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" }).format(in30Days);
+  await section.getByLabel("Data de caducitat", { exact: true }).fill(expiry);
+  await section.getByRole("button", { name: "Desa la caducitat" }).click();
+  await expect(section.getByText(/Queden 30 dies/)).toBeVisible();
+  await section.getByRole("button", { name: "Edita la caducitat" }).click();
+  await section.getByLabel("Data de caducitat", { exact: true }).fill("2025-01-01");
+  await section.getByRole("button", { name: "Desa la caducitat" }).click();
+  await expect(section.getByText("Clau caducada", { exact: true })).toBeVisible();
 
   await page.goto("/#/register");
   await expect(importGarmin).toBeDisabled();
@@ -82,7 +100,7 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
   await remove.click();
   const dialog = page.getByRole("dialog", { name: "Vols eliminar la clau de Garmin?" });
   await dialog.getByRole("button", { name: "Cancel·la" }).click();
-  await expect(section.getByText("Clau desada", { exact: true })).toBeVisible();
+  await expect(section.getByText("Clau caducada", { exact: true })).toBeVisible();
   await remove.click();
   await dialog.getByRole("button", { name: "Elimina la clau" }).click();
   await expect(input).toHaveValue("");

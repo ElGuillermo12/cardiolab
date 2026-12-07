@@ -1,5 +1,5 @@
 import os
-from datetime import datetime
+from datetime import date, datetime
 from sqlalchemy import (
     create_engine,
     String,
@@ -91,6 +91,10 @@ class GarminCredential(Base):
         ForeignKey("accounts.id", ondelete="CASCADE"), primary_key=True
     )
     encrypted_key: Mapped[bytes] = mapped_column(LargeBinary)
+    created_on: Mapped[date | None] = mapped_column(Date)
+    validity: Mapped[str | None] = mapped_column(String(4))
+    expires_on: Mapped[date | None] = mapped_column(Date)
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class Assignment(Base):

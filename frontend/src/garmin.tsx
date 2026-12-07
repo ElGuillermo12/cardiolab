@@ -1,17 +1,79 @@
 import { useCallback, useState, type FormEvent } from "react";
-import { Watch } from "lucide-react";
-import { api } from "./data";
+import { AlertCircle, CheckCircle2, Watch } from "lucide-react";
+import { api, dateFmt, today } from "./data";
 import { ErrorBox, Loading, useLoad } from "./ui";
 
-type GarminStatus = { available: boolean; configured: boolean };
+type Validity = "30" | "90" | "180" | "year";
+type GarminStatus = {
+  available: boolean;
+  configured: boolean;
+  created_on?: string | null;
+  validity?: Validity | null;
+  expires_on?: string | null;
+  days_remaining?: number | null;
+  last_checked_at?: string | null;
+};
 const unavailable = "Garmin Connect no està disponible en aquesta instal·lació.";
+const validityLabels: Record<Validity, string> = {
+  year: "1 any", "30": "30 dies", "90": "90 dies", "180": "180 dies",
+};
+const checkedDate = new Intl.DateTimeFormat("ca-ES", {
+  dateStyle: "long", timeStyle: "short", timeZone: "Europe/Madrid",
+});
+
+function scheduleFrom(form: FormData) {
+  return form.get("date_mode") === "expiry"
+    ? { expires_on: form.get("expires_on") }
+    : { created_on: form.get("created_on"), validity: form.get("validity") };
+}
+
+function ScheduleFields({ status, disabled }: { status?: GarminStatus; disabled: boolean }) {
+  const [mode, setMode] = useState(status?.expires_on && !status.created_on ? "expiry" : "creation");
+  return (
+    <fieldset disabled={disabled}>
+      <label>
+        Com vols indicar la caducitat?
+        <select name="date_mode" value={mode} onChange={(event) => setMode(event.target.value)}>
+          <option value="creation">A partir de la creació i la validesa</option>
+          <option value="expiry">Amb la data que mostra Garmin Connect</option>
+        </select>
+      </label>
+      {mode === "expiry" ? (
+        <label>
+          Data de caducitat
+          <input type="date" name="expires_on" required defaultValue={status?.expires_on ?? ""} />
+        </label>
+      ) : (
+        <div className="form-grid">
+          <label>
+            Data de creació de la clau
+            <input type="date" name="created_on" required max={today()} defaultValue={status?.created_on ?? today()} />
+          </label>
+          <label>
+            Validesa
+            <select name="validity" defaultValue={status?.validity ?? "year"}>
+              <option value="year">1 any</option>
+              <option value="30">30 dies</option>
+              <option value="90">90 dies</option>
+              <option value="180">180 dies</option>
+            </select>
+          </label>
+        </div>
+      )}
+    </fieldset>
+  );
+}
 
 export function GarminSettings() {
   const { data: status, error: loadError, setData } = useLoad<GarminStatus>("/garmin");
-  const [pending, setPending] = useState<"save" | "test" | "remove">();
+  const [pending, setPending] = useState<"save" | "test" | "remove" | "dates">();
+  const [editingDates, setEditingDates] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const days = status?.days_remaining;
+  const expired = days != null && days < 0;
+  const expiring = days != null && days >= 0 && days <= 30;
   const openDialog = useCallback((dialog: HTMLDialogElement | null) => {
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
@@ -20,18 +82,39 @@ export function GarminSettings() {
     event.preventDefault();
     if (pending) return;
     const form = event.currentTarget;
-    const key = String(new FormData(form).get("garmin_key") || "").trim();
+    const data = new FormData(form);
+    const key = String(data.get("garmin_key") || "").trim();
     setError("");
     setMessage("");
     if (!key) {
       setError("Introdueix la clau API personal de Garmin.");
       return;
     }
-    form.reset();
+    (form.elements.namedItem("garmin_key") as HTMLInputElement).value = "";
     setPending("save");
     try {
-      setData(await api("/garmin", { method: "POST", body: JSON.stringify({ key }) }));
+      setData(await api("/garmin", {
+        method: "POST", body: JSON.stringify({ key, schedule: scheduleFrom(data) }),
+      }));
       setMessage("S’ha desat la clau personal de Garmin.");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(undefined);
+    }
+  }
+
+  async function saveDates(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setError("");
+    setMessage("");
+    setPending("dates");
+    try {
+      const body = scheduleFrom(new FormData(event.currentTarget));
+      setData(await api("/garmin", { method: "PATCH", body: JSON.stringify(body) }));
+      setEditingDates(false);
+      setMessage("S’ha actualitzat la caducitat de Garmin.");
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -47,6 +130,7 @@ export function GarminSettings() {
     try {
       const result = await api("/garmin/test", { method: "POST" });
       setMessage(result.message);
+      setData(result);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -62,6 +146,7 @@ export function GarminSettings() {
     try {
       setData(await api("/garmin", { method: "DELETE" }));
       setConfirming(false);
+      setEditingDates(false);
       setMessage("S’ha eliminat la clau de Garmin.");
     } catch (e) {
       setError((e as Error).message);
@@ -72,20 +157,62 @@ export function GarminSettings() {
 
   return (
     <section className="panel detail-panel garmin-settings" aria-labelledby="garmin-title">
-      <h2 id="garmin-title">Garmin Connect</h2>
+      <header className="garmin-header">
+        <div>
+          <h2 id="garmin-title">Garmin Connect</h2>
+          {status?.configured && <>
+            <p className={expired ? "garmin-key-state expired" : "garmin-key-state"}>
+              {expired ? <AlertCircle size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}
+              {expired ? "Clau caducada" : "Clau desada"}
+            </p>
+            <p className="muted small">
+              Última comprovació correcta · {status.last_checked_at
+                ? checkedDate.format(new Date(status.last_checked_at))
+                : "Pendent"}
+            </p>
+          </>}
+        </div>
+        {status?.configured && (
+          <button type="button" className="secondary" disabled={!!pending || !status.available}
+            onClick={testConnection}>
+            {pending === "test" ? "Comprovant la connexió…" : "Prova la connexió"}
+          </button>
+        )}
+      </header>
       {!confirming && <ErrorBox text={error || loadError} />}
       {message && <p className="notice success" role="status">{message}</p>}
       {!status && !loadError && <Loading />}
       {status && !status.available && <p className="muted">{unavailable}</p>}
       {status?.configured ? (
         <>
-          <p>Clau desada</p>
-          <div className="actions">
-            <button type="button" className="secondary" disabled={!!pending || !status.available}
-              onClick={testConnection}>
-              {pending === "test" ? "Comprovant la connexió…" : "Prova la connexió"}
-            </button>
-            <button type="button" className="secondary" disabled={!!pending}
+          <div className="garmin-validity">
+            {status.validity && <p>Validesa: {validityLabels[status.validity]}</p>}
+            {status.expires_on ? (
+              <p className={expired ? "notice danger" : expiring ? "notice" : ""}>
+                {expired ? "Va caducar el" : "Caduca el"} {dateFmt(status.expires_on)}
+                {expiring && (days === 0 ? " · Caduca avui" : days === 1 ? " · Queda 1 dia" : ` · Queden ${days} dies`)}
+              </p>
+            ) : <p className="muted">Data de caducitat pendent d’indicar.</p>}
+            {editingDates ? (
+              <form onSubmit={saveDates}>
+                <ScheduleFields status={status} disabled={!!pending} />
+                <div className="actions">
+                  <button type="button" className="secondary" disabled={!!pending}
+                    onClick={() => { setEditingDates(false); setError(""); }}>Cancel·la</button>
+                  <button type="submit" className="primary" disabled={!!pending}>
+                    {pending === "dates" ? "Desant…" : "Desa la caducitat"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <button type="button" className="text-button" disabled={!!pending}
+                onClick={() => { setEditingDates(true); setError(""); setMessage(""); }}>
+                {status.expires_on ? "Edita la caducitat" : "Indica la caducitat"}
+              </button>
+            )}
+          </div>
+          <div className="garmin-remove">
+            <button type="button" className="danger-button" disabled={!!pending}
               onClick={() => { setError(""); setMessage(""); setConfirming(true); }}>
               Elimina la clau
             </button>
@@ -97,6 +224,7 @@ export function GarminSettings() {
             Clau API personal de Garmin
             <input name="garmin_key" type="password" autoComplete="off" maxLength={1024} disabled={!!pending} />
           </label>
+          <ScheduleFields disabled={!!pending} />
           <button type="submit" className="primary" disabled={!!pending}>
             {pending === "save" ? "Desant la clau…" : "Desa la clau"}
           </button>
