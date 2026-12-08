@@ -101,18 +101,21 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
       status: 503, json: { detail: "No s’han pogut consultar les activitats de Garmin Connect." },
     });
     return route.fulfill({ json: { activities: [
-      { id: "1", category: "treadmill", name: "Cinta de prova", started_local: "2026-12-07T08:30:00", duration_s: 1200, distance_m: 2300 },
-      { id: "2", category: "strength", name: "Força de prova", started_local: "2026-12-07T09:00:00", duration_s: 1800 },
+      { id: "1", category: "treadmill", name: "Entrenamiento en cinta", started_local: "2026-10-12T08:30:00", duration_s: 755.9, distance_m: 2300 },
+      { id: "2", category: "strength", name: "Fuerza", started_local: "2026-10-12T09:00:00", duration_s: 4011.7 },
+      { id: "3", category: "treadmill", name: "Entrenamiento en cinta · Prova personalitzada", started_local: "2026-10-11T08:00:00", duration_s: 1800 },
     ] } });
   });
   await importGarmin.click();
   const activities = page.getByRole("dialog", { name: "Activitats de Garmin Connect" });
-  await expect(activities.getByText("Cinta de prova")).toBeVisible();
+  await expect(activities.getByRole("heading", { name: "Entrenament en cinta", exact: true })).toBeVisible();
+  await expect(activities.getByRole("heading", { name: "Entrenamiento en cinta · Prova personalitzada", exact: true })).toBeVisible();
+  await expect(activities.getByText(/12 min 35 s/)).toBeVisible();
   await expect(activities.getByText(/08:30/)).toBeVisible();
   await expect(activities.getByText(/2,3 km/)).toBeVisible();
   await activities.getByRole("tab", { name: "Força" }).click();
-  await expect(activities.getByText("Força de prova")).toBeVisible();
-  await expect(activities.getByText(/30 min/)).toBeVisible();
+  await expect(activities.getByRole("heading", { name: "Força", exact: true })).toBeVisible();
+  await expect(activities.getByText(/1 h 6 min 51 s/)).toBeVisible();
   await expect(activities.getByText(/Distància/)).toHaveCount(0);
   expect(activityRequests).toBe(1);
   await activities.getByRole("button", { name: "Tanca" }).click();

@@ -4,6 +4,8 @@ A **Dades d’usuari → Garmin Connect**, cada esportista pot desar la seva cla
 
 A **Registra una sessió → Importa de Garmin Connect**, es consulten fins a 30 activitats recents una vegada per obertura. Les pestanyes **Cinta** i **Força** mostren les activitats del tipus corresponent que encara no tenen un entrenament vinculat al compte. La finestra és de només lectura. **Puja fitxers** continua sent la selecció inicial.
 
+La durada es mostra en hores, minuts i segons sencers, a partir de la durada de Garmin. Els títols genèrics reconeguts es mostren en català i els altres noms es conserven tal com els retorna Garmin.
+
 En desar una clau, indica la data de creació i la validesa triada a Garmin, o copia directament la data de caducitat que hi figura. Amb la primera opció, el formulari proposa la data d’avui i una validesa d’un any. Si falten 30 dies o menys, la targeta destaca la caducitat. Quan la data ja ha passat, es mostra «Clau caducada».
 
 La migració `005` conserva les claus existents. Fes servir **Indica la caducitat** per completar la data i **Prova la connexió** per registrar la primera comprovació amb aquest seguiment. En les comprovacions posteriors, la data d’últim èxit només canvia quan Garmin accepta la clau.

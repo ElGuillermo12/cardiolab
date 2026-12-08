@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Watch } from "lucide-react";
-import { api, dateFmt, fmt, formatDuration, today } from "./data";
+import { api, dateFmt, fmt, today } from "./data";
 import { ErrorBox, Loading, useLoad } from "./ui";
 
 type Validity = "30" | "90" | "180" | "year";
@@ -263,6 +263,24 @@ type GarminActivity = {
   distance_m?: number;
 };
 
+const defaultActivityNames = {
+  treadmill: { originals: ["Entrenamiento en cinta", "Treadmill Running"], catalan: "Entrenament en cinta" },
+  strength: { originals: ["Fuerza", "Strength Training"], catalan: "Força" },
+};
+
+function activityName(activity: GarminActivity) {
+  const { originals, catalan } = defaultActivityNames[activity.category];
+  return originals.includes(activity.name) ? catalan : activity.name;
+}
+
+function activityDuration(seconds: number | null) {
+  if (seconds === null) return "No disponible";
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor(whole / 60) % 60;
+  return `${hours ? `${hours} h ` : ""}${minutes} min ${whole % 60} s`;
+}
+
 export function GarminImportOption() {
   const { data: status, error } = useLoad<GarminStatus>("/garmin");
   const [open, setOpen] = useState(false);
@@ -341,8 +359,8 @@ export function GarminImportOption() {
                     <p className="small muted">{activity.started_local
                       ? `${dateFmt(activity.started_local.slice(0, 10))} · ${activity.started_local.slice(11, 16)}`
                       : "Hora d’inici no disponible"}</p>
-                    <h3>{activity.name}</h3>
-                    <p>Durada · {formatDuration(activity.duration_s, true)}
+                    <h3>{activityName(activity)}</h3>
+                    <p>Durada · {activityDuration(activity.duration_s)}
                       {activity.distance_m !== undefined && <> · Distància · {fmt(activity.distance_m / 1000, 2)} km</>}
                     </p>
                   </li>
