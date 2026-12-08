@@ -1,3 +1,5 @@
+import json
+import math
 import os
 import re
 from calendar import monthrange
@@ -10,8 +12,9 @@ from zoneinfo import ZoneInfo
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter
 from pydantic import SecretStr, field_validator, model_validator
+from sqlalchemy import select
 
-from .db import GarminCredential, SessionLocal
+from .db import GarminCredential, SessionLocal, Training
 from .domain import Model
 from .security import Auth, current_account, fail, now
 
@@ -20,6 +23,14 @@ TOKEN_HOST = "personal.connectapi.garmin.com"
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 TOKEN_TIMEOUT = 8
 MAX_TOKEN_BYTES = 16_384
+ACTIVITIES_PATH = "/activitylist-service/activities/search/activities?start=0&limit=30&sortOrder=desc"
+MAX_ACTIVITY_BYTES = 2_000_000
+ACTIVITY_ERROR = "No s’han pogut consultar les activitats de Garmin Connect. Torna-ho a provar més tard."
+ACTIVITY_TYPES = {
+    "treadmill_running": "treadmill",
+    "treadmill_walking": "treadmill",
+    "strength_training": "strength",
+}
 UNAVAILABLE = "Garmin Connect no està disponible en aquesta instal·lació."
 
 
@@ -77,11 +88,11 @@ def encryption():
         return None
 
 
-def athlete_id(db, auth, *, lock=False):
+def athlete_account(db, auth, *, lock=False):
     account = current_account(db, auth, lock=lock)
     if account.role != "athlete":
         fail(403, "Només l’esportista pot gestionar la seva credencial de Garmin.")
-    return account.id
+    return account
 
 
 def status_view(credential):
@@ -102,13 +113,13 @@ def status_view(credential):
 @router.get("", summary="Consulta l’estat de Garmin Connect")
 def status(auth: Auth):
     with SessionLocal() as db:
-        return status_view(db.get(GarminCredential, athlete_id(db, auth)))
+        return status_view(db.get(GarminCredential, athlete_account(db, auth).id))
 
 
 @router.post("", status_code=201, summary="Desa la clau personal de Garmin")
 def save(body: GarminKey, auth: Auth):
     with SessionLocal.begin() as db:
-        identifier = athlete_id(db, auth, lock=True)
+        identifier = athlete_account(db, auth, lock=True).id
         if db.get(GarminCredential, identifier) is not None:
             fail(409, "Ja hi ha una clau desada. Elimina-la abans d’afegir-ne una de nova.")
         cipher = encryption()
@@ -127,7 +138,7 @@ def save(body: GarminKey, auth: Auth):
 @router.patch("", summary="Actualitza la vigència de la clau personal de Garmin")
 def update_schedule(body: GarminSchedule, auth: Auth):
     with SessionLocal.begin() as db:
-        credential = db.get(GarminCredential, athlete_id(db, auth, lock=True))
+        credential = db.get(GarminCredential, athlete_account(db, auth, lock=True).id)
         if credential is None:
             fail(409, "Desa una clau de Garmin abans d’indicar-ne la caducitat.")
         body.apply(credential)
@@ -137,16 +148,15 @@ def update_schedule(body: GarminSchedule, auth: Auth):
 @router.delete("", summary="Elimina la clau personal de Garmin")
 def remove(auth: Auth):
     with SessionLocal.begin() as db:
-        credential = db.get(GarminCredential, athlete_id(db, auth, lock=True))
+        credential = db.get(GarminCredential, athlete_account(db, auth, lock=True).id)
         if credential is not None:
             db.delete(credential)
     return status_view(None)
 
 
-@router.post("/test", summary="Prova la connexió amb Garmin Connect")
-def test_connection(auth: Auth):
+def read_key(auth: Auth):
     with SessionLocal() as db:
-        credential = db.get(GarminCredential, athlete_id(db, auth))
+        credential = db.get(GarminCredential, athlete_account(db, auth).id)
         cipher = encryption()
         if cipher is None:
             fail(503, UNAVAILABLE)
@@ -157,9 +167,15 @@ def test_connection(auth: Auth):
             key = cipher.decrypt(encrypted).decode("ascii")
         except (InvalidToken, UnicodeDecodeError):
             fail(503, "CardioLab no pot obrir la clau desada. Revisa el secret de xifratge.")
+        return key, encrypted
+
+
+@router.post("/test", summary="Prova la connexió amb Garmin Connect")
+def test_connection(auth: Auth):
+    key, encrypted = read_key(auth)
     exchange(key)
     with SessionLocal.begin() as db:
-        credential = db.get(GarminCredential, athlete_id(db, auth, lock=True))
+        credential = db.get(GarminCredential, athlete_account(db, auth, lock=True).id)
         if credential is None or credential.encrypted_key != encrypted:
             fail(409, "La clau de Garmin ha canviat durant la comprovació.")
         credential.last_checked_at = now()
@@ -182,7 +198,89 @@ def exchange(key):
                     if len(token) <= MAX_TOKEN_BYTES and re.fullmatch(
                         rb"[\w-]+\.[\w-]+\.[\w-]+", token.strip()
                     ):
-                        return
+                        return token.strip().decode("ascii")
     except (OSError, HTTPException, ValueError):
         pass
     fail(503, "No s’ha pogut connectar amb Garmin Connect. Torna-ho a provar més tard.")
+
+
+def fetch_activities(token):
+    try:
+        with closing(HTTPSConnection(TOKEN_HOST, timeout=TOKEN_TIMEOUT)) as connection:
+            connection.request(
+                "GET", ACTIVITIES_PATH,
+                headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+            )
+            with connection.getresponse() as response:
+                if response.status == 200:
+                    body = response.read(MAX_ACTIVITY_BYTES + 1)
+                    if len(body) <= MAX_ACTIVITY_BYTES:
+                        activities = json.loads(body)
+                        if isinstance(activities, list) and all(isinstance(item, dict) for item in activities):
+                            return activities
+                elif response.status in (401, 403):
+                    fail(422, "Garmin ha denegat l’accés a les activitats. Comprova l’accés a Garmin Connect.")
+    except (OSError, HTTPException, ValueError):
+        pass
+    fail(503, ACTIVITY_ERROR)
+
+
+def activity_time(value):
+    try:
+        return datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
+def activity_measure(value):
+    return value if type(value) in (int, float) and 0 <= value <= 1e9 and math.isfinite(value) else None
+
+
+def activity_summaries(rows):
+    ordered = []
+    for row in rows:
+        activity_type = row.get("activityType")
+        kind = activity_type.get("typeKey") if isinstance(activity_type, dict) else None
+        category = ACTIVITY_TYPES.get(kind) if isinstance(kind, str) else None
+        identifier = row.get("activityId")
+        if category is None or type(identifier) is not int or identifier <= 0:
+            continue
+        start = activity_time(row.get("startTimeLocal"))
+        utc = activity_time(row.get("startTimeGMT"))
+        if utc is not None:
+            utc = utc.replace(tzinfo=timezone.utc) if utc.tzinfo is None else utc
+        if start is None and utc is not None:
+            start = utc.astimezone(ZoneInfo("Europe/Madrid"))
+        name = row.get("activityName")
+        summary = {
+            "id": str(identifier),
+            "category": category,
+            "name": name.strip() if isinstance(name, str) and name.strip() else "Activitat sense nom",
+            "started_local": start.replace(tzinfo=None).isoformat(timespec="seconds") if start else None,
+            "duration_s": activity_measure(row.get("duration")),
+        }
+        distance = activity_measure(row.get("distance")) if category == "treadmill" else None
+        if distance is not None:
+            summary["distance_m"] = distance
+        sort_date = utc.astimezone(timezone.utc).replace(tzinfo=None) if utc else (start or datetime.min).replace(tzinfo=None)
+        ordered.append((sort_date, identifier, summary))
+    ordered.sort(key=lambda activity: (activity[0], activity[1]), reverse=True)
+    return [summary for _, _, summary in ordered]
+
+
+@router.get("/activities", summary="Consulta les activitats recents de Garmin sense desar-les")
+def recent_activities(auth: Auth):
+    key, encrypted = read_key(auth)
+    activities = activity_summaries(fetch_activities(exchange(key)))
+    with SessionLocal() as db:
+        account = athlete_account(db, auth)
+        credential = db.get(GarminCredential, account.id)
+        if credential is None or credential.encrypted_key != encrypted:
+            fail(409, "La clau de Garmin ha canviat durant la consulta.")
+        linked = set(db.scalars(
+            select(Training.garmin_id).where(
+                Training.space_id == account.space_id,
+                Training.garmin_id.in_(activity["id"] for activity in activities),
+            )
+        ))
+    return {"activities": [activity for activity in activities if activity["id"] not in linked]}

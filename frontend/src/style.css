@@ -1049,6 +1049,22 @@ td a {
 .garmin-import-option p {
   margin: 0 0.8rem;
 }
+.garmin-activities {
+  max-width: 35rem;
+}
+.garmin-activity-list {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 0.75rem;
+}
+.garmin-activity-list li {
+  box-shadow: none;
+  padding: 0.75rem;
+}
+.garmin-activities [role="tabpanel"] p,
+.garmin-activity-list h3 {
+  margin: 0.35rem 0;
+}
 .upload-zone {
   border: 1.5px dashed #b8b9d1;
   border-radius: 12px;

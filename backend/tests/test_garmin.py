@@ -136,6 +136,81 @@ def test_validity_and_last_check(logged, secret, monkeypatch):
         assert secret.decrypt(db.scalar(select(GarminCredential.encrypted_key))).decode() == KEY
 
 
+def test_recent_activities_filters_only_linked_activities_of_current_athlete(logged, secret, monkeypatch):
+    with ExitStack() as stack:
+        administrator, _ = admin(stack)
+        owner = logged.get("/api/me").json()["id"]
+        add(administrator, "entrenador", "coach", (owner,))
+        add(administrator, "altra-persona")
+        coach = login(stack, "entrenador")
+        other = login(stack, "altra-persona")
+        assert post(logged, {**doc("vinculada"), "garmin_id": "11"}).status_code == 200
+        assert post(logged, doc("manual")).status_code == 200
+        assert post(other, {**doc("aliena"), "garmin_id": "13"}).status_code == 200
+        assert logged.post("/api/garmin", json={"key": KEY}).status_code == 201
+        exchange = MagicMock(return_value=TOKEN.decode())
+        monkeypatch.setattr(garmin, "exchange", exchange)
+
+        def activity(activity_id, kind, day):
+            return {
+                "activityId": activity_id,
+                "activityType": {"typeKey": kind, "parentTypeId": 1},
+                "activityName": f"Sessió {activity_id}",
+                "startTimeLocal": f"2026-12-{day} 08:15:00",
+                "startTimeGMT": f"2026-12-{day} 07:15:00",
+                "duration": 1200.5,
+                "distance": 1234.5,
+                "userProfileId": 456,
+            }
+
+        upstream = MagicMock(return_value=[
+            activity(12, "treadmill_running", "04"),
+            activity(11, "treadmill_walking", "05"),
+            activity(14, "running", "07"),
+            activity(13, "strength_training", "06"),
+        ])
+        monkeypatch.setattr(garmin, "fetch_activities", upstream)
+        before = logged.get("/api/workouts").json()
+        assert coach.get("/api/garmin/activities", params={"athlete_id": owner}).status_code == 403
+        assert other.get("/api/garmin/activities").status_code == 409
+        response = logged.get("/api/garmin/activities")
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {"activities": [
+            {"id": "13", "category": "strength", "name": "Sessió 13",
+             "started_local": "2026-12-06T08:15:00", "duration_s": 1200.5},
+            {"id": "12", "category": "treadmill", "name": "Sessió 12",
+             "started_local": "2026-12-04T08:15:00", "duration_s": 1200.5, "distance_m": 1234.5},
+        ]}
+        exchange.assert_called_once_with(KEY)
+        upstream.assert_called_once_with(TOKEN.decode())
+        assert logged.get("/api/workouts").json() == before
+
+
+@pytest.mark.parametrize(("http_status", "body", "expected"), [
+    (200, b"[]", 200), (200, b"{}", 503), (504, b"error", 503), (403, b"denegat", 422),
+])
+def test_activity_request_and_upstream_errors(logged, secret, monkeypatch, http_status, body, expected):
+    assert logged.post("/api/garmin", json={"key": KEY}).status_code == 201
+    monkeypatch.setattr(garmin, "exchange", lambda key: TOKEN.decode())
+    connection = MagicMock()
+    monkeypatch.setattr(garmin, "HTTPSConnection", MagicMock(return_value=connection))
+    upstream = connection.getresponse.return_value.__enter__.return_value
+    upstream.status = http_status
+    upstream.read.return_value = body
+    result = logged.get("/api/garmin/activities")
+    assert result.status_code == expected
+    if expected == 200:
+        assert result.json() == {"activities": []}
+    else:
+        assert result.json()["detail"]
+    connection.request.assert_called_once_with(
+        "GET", "/activitylist-service/activities/search/activities?start=0&limit=30&sortOrder=desc",
+        headers={"Authorization": f"Bearer {TOKEN.decode()}", "Accept": "application/json"},
+    )
+    assert TOKEN.decode() not in result.text
+
+
 @pytest.mark.parametrize(
     ("upstream_status", "body", "expected", "message"),
     [

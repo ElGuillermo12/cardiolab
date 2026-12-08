@@ -92,9 +92,36 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
   await expect(section.getByText("Clau caducada", { exact: true })).toBeVisible();
 
   await page.goto("/#/register");
-  await expect(importGarmin).toBeDisabled();
-  await expect(page.getByText("Importació de Garmin pendent d’activar.")).toBeVisible();
+  await expect(importGarmin).toBeEnabled();
   await expect(upload).toHaveAttribute("aria-pressed", "true");
+  let activityRequests = 0;
+  await page.route("**/api/garmin/activities", (route) => {
+    activityRequests++;
+    if (activityRequests > 1) return route.fulfill({
+      status: 503, json: { detail: "No s’han pogut consultar les activitats de Garmin Connect." },
+    });
+    return route.fulfill({ json: { activities: [
+      { id: "1", category: "treadmill", name: "Cinta de prova", started_local: "2026-12-07T08:30:00", duration_s: 1200, distance_m: 2300 },
+      { id: "2", category: "strength", name: "Força de prova", started_local: "2026-12-07T09:00:00", duration_s: 1800 },
+    ] } });
+  });
+  await importGarmin.click();
+  const activities = page.getByRole("dialog", { name: "Activitats de Garmin Connect" });
+  await expect(activities.getByText("Cinta de prova")).toBeVisible();
+  await expect(activities.getByText(/08:30/)).toBeVisible();
+  await expect(activities.getByText(/2,3 km/)).toBeVisible();
+  await activities.getByRole("tab", { name: "Força" }).click();
+  await expect(activities.getByText("Força de prova")).toBeVisible();
+  await expect(activities.getByText(/30 min/)).toBeVisible();
+  await expect(activities.getByText(/Distància/)).toHaveCount(0);
+  expect(activityRequests).toBe(1);
+  await activities.getByRole("button", { name: "Tanca" }).click();
+  await importGarmin.click();
+  await expect(activities.getByRole("alert")).toBeVisible();
+  await expect(activities.getByText(/Cap activitat recent/)).toHaveCount(0);
+  await activities.getByRole("tab", { name: "Força" }).click();
+  expect(activityRequests).toBe(2);
+  await activities.getByRole("button", { name: "Tanca" }).click();
   await page.goto("/#/profile");
   const remove = section.getByRole("button", { name: "Elimina la clau", exact: true });
   await remove.click();
