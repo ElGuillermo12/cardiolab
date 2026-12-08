@@ -1,6 +1,6 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Watch } from "lucide-react";
-import { api, dateFmt, today } from "./data";
+import { api, dateFmt, fmt, today } from "./data";
 import { ErrorBox, Loading, useLoad } from "./ui";
 
 type Validity = "30" | "90" | "180" | "year";
@@ -252,19 +252,127 @@ export function GarminSettings() {
   );
 }
 
+const categories = { treadmill: "Cinta", strength: "Força" } as const;
+type ActivityCategory = keyof typeof categories;
+type GarminActivity = {
+  id: string;
+  category: ActivityCategory;
+  name: string;
+  started_local: string | null;
+  duration_s: number | null;
+  distance_m?: number;
+};
+
+const defaultActivityNames = {
+  treadmill: { originals: ["Entrenamiento en cinta", "Treadmill Running"], catalan: "Entrenament en cinta" },
+  strength: { originals: ["Fuerza", "Strength Training"], catalan: "Força" },
+};
+
+function activityName(activity: GarminActivity) {
+  const { originals, catalan } = defaultActivityNames[activity.category];
+  return originals.includes(activity.name) ? catalan : activity.name;
+}
+
+function activityDuration(seconds: number | null) {
+  if (seconds === null) return "No disponible";
+  const whole = Math.floor(seconds);
+  const hours = Math.floor(whole / 3600);
+  const minutes = Math.floor(whole / 60) % 60;
+  return `${hours ? `${hours} h ` : ""}${minutes} min ${whole % 60} s`;
+}
+
 export function GarminImportOption() {
   const { data: status, error } = useLoad<GarminStatus>("/garmin");
+  const [open, setOpen] = useState(false);
+  const [category, setCategory] = useState<ActivityCategory>("treadmill");
+  const [activities, setActivities] = useState<GarminActivity[] | null>(null);
+  const [activityError, setActivityError] = useState("");
+  const request = useRef<AbortController | null>(null);
+  const tabs = useRef<Partial<Record<ActivityCategory, HTMLButtonElement>>>({});
+  const openDialog = useCallback((dialog: HTMLDialogElement | null) => {
+    if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+  useEffect(() => () => request.current?.abort(), []);
+
+  function close() {
+    request.current?.abort();
+    setOpen(false);
+  }
+
+  async function showActivities() {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setActivities(null);
+    setActivityError("");
+    setCategory("treadmill");
+    setOpen(true);
+    try {
+      const result = await api("/garmin/activities", { signal: controller.signal });
+      if (!controller.signal.aborted) setActivities(result.activities);
+    } catch (failure) {
+      if (!controller.signal.aborted) setActivityError((failure as Error).message);
+    }
+  }
+
+  const enabled = status?.available && status.configured;
+  const visible = activities?.filter((activity) => activity.category === category);
   let hint = "Comprovant l’estat de Garmin Connect…";
-  if (error) hint = unavailable;
-  else if (status?.configured) hint = "Importació de Garmin pendent d’activar.";
+  if (error || (status?.configured && !status.available)) hint = unavailable;
   else if (status) hint = "Afegeix una clau a Dades d’usuari.";
 
   return (
     <div className="garmin-import-option">
-      <button type="button" disabled aria-describedby="garmin-import-hint">
+      <button type="button" disabled={!enabled} aria-describedby={enabled ? undefined : "garmin-import-hint"}
+        onClick={showActivities}>
         <Watch size={18} aria-hidden="true" /> Importa de Garmin Connect
       </button>
-      <p className="small muted" id="garmin-import-hint">{hint}</p>
+      {!enabled && <p className="small muted" id="garmin-import-hint">{hint}</p>}
+      {open && (
+        <dialog ref={openDialog} className="modal panel native-dialog garmin-activities"
+          aria-labelledby="garmin-activities-title"
+          onCancel={(event) => { event.preventDefault(); close(); }}>
+          <h2 id="garmin-activities-title">Activitats de Garmin Connect</h2>
+          <div className="segmented" role="tablist" aria-label="Tipus d’activitat">
+            {(Object.keys(categories) as ActivityCategory[]).map((item) => (
+              <button key={item} type="button" role="tab" id={`garmin-tab-${item}`}
+                ref={(button) => { if (button) tabs.current[item] = button; }}
+                aria-controls="garmin-activities-panel" aria-selected={category === item}
+                tabIndex={category === item ? 0 : -1} className={category === item ? "active" : ""}
+                onClick={() => setCategory(item)}
+                onKeyDown={(event) => {
+                  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                  event.preventDefault();
+                  const next = item === "treadmill" ? "strength" : "treadmill";
+                  setCategory(next);
+                  tabs.current[next]?.focus();
+                }}>
+                {categories[item]}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" id="garmin-activities-panel" aria-labelledby={`garmin-tab-${category}`}>
+            {activityError ? <ErrorBox text={activityError} /> : !visible ? <Loading /> : visible.length ? (
+              <ul className="garmin-activity-list">
+                {visible.map((activity) => (
+                  <li className="panel" key={activity.id}>
+                    <p className="small muted">{activity.started_local
+                      ? `${dateFmt(activity.started_local.slice(0, 10))} · ${activity.started_local.slice(11, 16)}`
+                      : "Hora d’inici no disponible"}</p>
+                    <h3>{activityName(activity)}</h3>
+                    <p>Durada · {activityDuration(activity.duration_s)}
+                      {activity.distance_m !== undefined && <> · Distància · {fmt(activity.distance_m / 1000, 2)} km</>}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="muted">Cap activitat recent de {categories[category].toLowerCase()} disponible.</p>}
+          </div>
+          <div className="actions">
+            <button type="button" className="secondary" onClick={close}>Tanca</button>
+          </div>
+        </dialog>
+      )}
     </div>
   );
 }

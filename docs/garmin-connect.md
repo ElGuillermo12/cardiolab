@@ -1,6 +1,10 @@
 # Garmin Connect Personal API
 
-A **Dades d’usuari → Garmin Connect**, cada esportista pot desar la seva clau personal i provar la connexió. L’obtenció d’un token confirma que Garmin ha acceptat la clau. En aquesta fase el token es descarta al servidor després de la prova. Les sessions ja registrades es conserven quan es desconnecta Garmin. L’opció d’importació de Garmin queda pendent d’activar i **Puja fitxers** és la selecció inicial. [Documentació de Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
+A **Dades d’usuari → Garmin Connect**, cada esportista pot desar la seva clau personal i provar la connexió. L’obtenció d’un token confirma que Garmin ha acceptat la clau. El token es descarta al servidor després de cada prova o consulta. Les sessions ja registrades es conserven quan es desconnecta Garmin. [Documentació de Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
+
+A **Registra una sessió → Importa de Garmin Connect**, es consulten fins a 30 activitats recents una vegada per obertura. Les pestanyes **Cinta** i **Força** mostren les activitats del tipus corresponent que encara no tenen un entrenament vinculat al compte. La finestra és de només lectura. **Puja fitxers** continua sent la selecció inicial.
+
+La durada es mostra en hores, minuts i segons sencers, a partir de la durada de Garmin. Els títols genèrics reconeguts es mostren en català i els altres noms es conserven tal com els retorna Garmin.
 
 En desar una clau, indica la data de creació i la validesa triada a Garmin, o copia directament la data de caducitat que hi figura. Amb la primera opció, el formulari proposa la data d’avui i una validesa d’un any. Si falten 30 dies o menys, la targeta destaca la caducitat. Quan la data ja ha passat, es mostra «Clau caducada».
 
