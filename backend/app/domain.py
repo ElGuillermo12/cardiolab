@@ -230,7 +230,7 @@ class Workout(Model):
     timezone: str | None = Field(None, max_length=80)
     date_source: str | None = Field(None, max_length=500)
     garmin_id: str | None = Field(None, min_length=1, max_length=100)
-    modality: Literal["treadmill", "outdoor"] = "treadmill"
+    modality: Literal["treadmill", "outdoor", "strength"] = "treadmill"
     status: Literal["completed", "partial", "interrupted"] = "completed"
     plan: Plan | None = None
     resultado: Result = Field(default_factory=Result)

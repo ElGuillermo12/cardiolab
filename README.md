@@ -10,7 +10,7 @@ Registre privat d’entrenaments cardiovasculars, íntegrament en català (`ca-E
 - Exportació individual, del filtre o completa a CSV/JSON. Estadístiques calculades al backend amb setmanes sense activitat, trot confirmat, resposta cardíaca comparable, comparació de sessions i evolució del pes.
 - Disseny adaptable, tema clar/fosc persistent, unitats i formats catalans. Els textos aportats per l’usuari es conserven literalment.
 
-Garmin Connect permet desar i provar una clau personal des de Dades d’usuari. [Configuració del secret al VPS i prova de connexió](docs/garmin-connect.md).
+Garmin Connect permet importar sessions de cinta i força, consultar les dades desades i exportar-les. [Configuració del secret al VPS i prova de connexió](docs/garmin-connect.md).
 
 No s’inclouen IA, MCP, PWA, temporitzador, sincronització amb Garmin ni lectura automàtica de FIT, CSV o captures. [Origen dels gràfics i de les dades visibles](docs/origen-dades.md), [contracte JSON](docs/contracte-json.md), [criteris estadístics](docs/estadistiques.md) i [estat de verificació](docs/verificacio.md).
 

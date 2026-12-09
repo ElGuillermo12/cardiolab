@@ -20,6 +20,10 @@ async function login(page: Page) {
     await expect(
       page.getByRole("heading", { name: "Completa el teu perfil" }),
     ).toBeVisible();
+    const firstName = page.getByLabel("Nom", { exact: true });
+    const lastName = page.getByLabel("Cognoms", { exact: true });
+    if (!(await firstName.inputValue())) await firstName.fill("Usuari");
+    if (!(await lastName.inputValue())) await lastName.fill("Fictici");
     await page.getByLabel("Alçada (cm)", { exact: true }).fill("175");
     await page.getByLabel("Pes inicial (kg)", { exact: true }).fill("74");
     await page.getByRole("button", { name: "Desa i comença" }).click();
@@ -404,4 +408,81 @@ test("mòbil, textos i protecció de dades", async ({ page, request }) => {
   expect((await request.get("/api/workouts")).status()).toBe(401);
   expect((await request.get("/api/export")).status()).toBe(401);
   expect(errors).toEqual([]);
+});
+
+test("confirma, reprèn i consulta una importació de Garmin", async ({ page }) => {
+  await login(page);
+  const activity = {
+    id: "4312", category: "treadmill", name: "Entrenamiento en cinta",
+    started_local: "2026-10-04T10:00:00", duration_s: 25, distance_m: 32,
+  };
+  await page.route("**/api/garmin", (route) => route.fulfill({
+    json: { available: true, configured: true },
+  }));
+  let imported = false;
+  await page.route("**/api/garmin/activities", (route) => route.fulfill({
+    json: { activities: imported ? [] : [activity] },
+  }));
+  let attempts = 0;
+  await page.route("**/api/garmin/activities/4312/import", async (route) => {
+    attempts++;
+    expect(route.request().postDataJSON()).toEqual({ manual_distance: true });
+    if (attempts === 1) return route.fulfill({ status: 502, json: { detail: "No s’ha pogut recuperar el FIT original." } });
+    imported = true;
+    return route.fulfill({ json: { id: "garmin-4312" } });
+  });
+  const workout = "**/api/workouts/garmin-4312";
+  await page.route(workout, (route) => route.fulfill({ json: { garmin_import: true } }));
+  const table = {
+    id: "fit:20", title: "record · 20", source: "FIT", category: "samples", count: 21, page: 1,
+    fields: { "135": { id: 135, unit: null } },
+    rows: [{ "135": 0 }, { "135": null }, {}, ...Array.from({ length: 17 }, () => ({ "135": 1 }))],
+  };
+  await page.route(workout + "/garmin", (route) => route.fulfill({ json: {
+    activity, manual_distance: true, sample_distance: 28.8, summary: {
+      distance_m: { value: 32, source: "Detall JSON", field: "summaryDTO.distance", factor: 1, original: 32 },
+    },
+    tables: [table], zones: [], movement: {}, respiration: null,
+    charts: [{ category: "heart", title: "Freqüència cardíaca", unit: "bpm",
+      fields: ["heart_rate"], factor: 1, points: [[0, 110], [1, null], [2, 112]] }],
+  } }));
+  await page.route(workout + "/garmin/table?**", (route) => route.fulfill({
+    json: { ...table, page: 2, rows: [{ "135": 21 }] },
+  }));
+  await page.goto("/#/register");
+  const open = page.getByRole("button", { name: "Importa de Garmin Connect" });
+  await open.click();
+  const choice = page.getByRole("button", { name: /Entrenament en cinta/ });
+  await choice.click();
+  const confirmation = page.getByRole("dialog", { name: "Importa l’activitat de Garmin" });
+  await confirmation.getByRole("button", { name: "Cancel·la" }).click();
+  expect(attempts).toBe(0);
+  await choice.click();
+  await confirmation.getByRole("checkbox", { name: /distància final/ }).check();
+  await confirmation.getByRole("button", { name: "Importa l’activitat" }).click();
+  await expect(confirmation.getByRole("alert")).toContainText("FIT original");
+  await confirmation.getByRole("button", { name: "Torna-ho a provar" }).click();
+  await expect(page.getByRole("heading", { name: "Resum" })).toBeVisible();
+  expect(attempts).toBe(2);
+  await expect(page.getByText("Distància de la cinta introduïda manualment al rellotge")).toBeVisible();
+  await page.getByRole("button", { name: "Cor i respiració", exact: true }).click();
+  await expect(page.getByRole("img", { name: "Freqüència cardíaca" })).toBeVisible();
+  await expect(page.getByText("No registrada", { exact: true })).toBeVisible();
+  await page.getByLabel("Punt (s)").fill("1");
+  await expect(page.getByText(/1 s · Sense mostra/)).toBeVisible();
+  await page.getByRole("button", { name: "Totes les dades de Garmin" }).click();
+  await expect(page.getByRole("link", { name: "FIT original" })).toHaveAttribute("href", /format=fit/);
+  await expect(page.getByRole("link", { name: "Exporta totes les dades (JSON)" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Buit", exact: true })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "Absent", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Següent" }).click();
+  await expect(page.getByText("Pàgina 2 de 2")).toBeVisible();
+  await expect(page.getByRole("cell", { name: "21", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Activa el tema fosc" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.goto("/#/register");
+  await open.click();
+  await expect(page.getByText(/Cap activitat recent de cinta/)).toBeVisible();
 });

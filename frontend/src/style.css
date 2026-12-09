@@ -1702,3 +1702,154 @@ td a {
     transition: none !important;
   }
 }
+
+.garmin-activity-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+}
+
+.garmin-import-summary {
+  margin-block: 1rem;
+  padding: 1rem;
+}
+
+.garmin-confirm-distance {
+  display: flex;
+  align-items: baseline;
+  gap: .65rem;
+}
+
+.garmin-confirm-distance input {
+  width: auto;
+}
+
+.garmin-workout,
+.garmin-data-category {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.garmin-data-category h2 {
+  margin-top: 1rem;
+  padding-bottom: .65rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.garmin-detail-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  padding-bottom: .85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.garmin-detail-tabs .active {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, var(--panel));
+  color: var(--brand);
+}
+
+.garmin-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+}
+
+.garmin-metrics dt {
+  color: var(--muted);
+}
+
+.garmin-metrics dd {
+  margin: .2rem 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+}
+
+.garmin-metrics p {
+  margin: 0;
+}
+
+.garmin-timeline {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  align-items: end;
+  gap: .75rem;
+  padding: 1rem;
+}
+
+.garmin-timeline h3 {
+  grid-column: 1 / -1;
+}
+
+.garmin-timeline label {
+  margin: 0;
+}
+
+.garmin-chart {
+  position: relative;
+  height: 15rem;
+  margin-top: .75rem;
+}
+
+.garmin-chart-reading {
+  font-variant-numeric: tabular-nums;
+}
+
+.garmin-zone {
+  display: grid;
+  grid-template-columns: auto minmax(3rem, 1fr) auto;
+  align-items: center;
+  gap: .75rem;
+  margin: .6rem 0;
+}
+
+.garmin-zone meter {
+  width: 100%;
+  accent-color: var(--green);
+}
+
+.garmin-field-card {
+  min-width: 0;
+}
+
+.garmin-table-scroll {
+  overflow: auto;
+  max-height: 32rem;
+  margin-block: .8rem;
+}
+
+.garmin-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.garmin-table-scroll :is(th, td) {
+  padding: .5rem .65rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.garmin-table-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+}
+
+.garmin-table-scroll code {
+  white-space: normal;
+}
+
+.garmin-unit {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.garmin-pagination {
+  justify-content: flex-end;
+}

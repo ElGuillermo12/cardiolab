@@ -1,0 +1,153 @@
+import base64
+import csv
+import hashlib
+import io
+import json
+import struct
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
+from zipfile import ZipFile
+
+import pytest
+from garmin_fit_sdk import CrcCalculator
+from sqlalchemy import delete, func, select
+
+from app import garmin, garmin_import
+from app.db import Assignment, GarminImport, SessionLocal, Training
+from test_garmin import KEY, TOKEN, secret  # noqa: F401
+from test_permissions import add, admin, login
+
+
+def fit_fixture():
+    # Dues definicions: el camp privat 135 alterna valor, buit i absència.
+    fields = bytes([253, 4, 0x86, 3, 1, 0x02, 73, 4, 0x86, 5, 4, 0x86])
+    definition = bytes([0x40, 0, 0, 20, 0, 5]) + fields + bytes([135, 1, 0x02])
+    short = bytes([0x41, 0, 0, 20, 0, 4]) + fields
+    messages = [definition, short]
+    for i in range(25):
+        local = int(i == 2)
+        messages.append(struct.pack("<BIBII", local, 1150000000 + i, 108 + i,
+                                    0 if i == 0 else 1700, i * 120))
+        if not local:
+            messages.append(bytes([255 if i == 1 else i]))
+    content = b"".join(messages)
+    header = struct.pack("<BBHI4s", 12, 0x20, 2100, len(content), b".FIT")
+    full = header + content
+    return full + struct.pack("<H", CrcCalculator.calculate_crc(full, 0, len(full)))
+
+
+LISTING = {
+    "activityId": 4312, "activityType": {"typeKey": "treadmill_running"},
+    "activityName": "Cinta fictícia", "startTimeLocal": "2026-10-04 10:00:00",
+    "duration": 25, "distance": 31, "averageHR": 110,
+    "hrTimeInZone_1": 0, "observacio_sintetica": None,
+}
+DETAIL = {
+    "activityId": 4312, "summaryDTO": {"duration": 25, "distance": 32, "averageHR": 115},
+    "novetat": {"camp_fictici": 0},
+}
+
+
+@pytest.fixture
+def upstream(logged, secret, monkeypatch):
+    assert logged.post("/api/garmin", json={"key": KEY}).status_code == 201
+    monkeypatch.setattr(garmin, "exchange", lambda _key: TOKEN.decode())
+    monkeypatch.setattr(garmin, "fetch_activities", lambda _token: [LISTING])
+    content = fit_fixture()
+    bundle = io.BytesIO()
+    with ZipFile(bundle, "w") as archive:
+        archive.writestr("fictici.fit", content)
+    failing = set()
+
+    def source(path, token, name, limit):
+        assert token == TOKEN.decode()
+        if path in failing:
+            garmin_import.source_failure(name)
+        if path.endswith("/workouts"):
+            return b"[ ]"
+        if path.startswith("/download-service/"):
+            return bundle.getvalue()
+        return json.dumps(DETAIL).encode()
+
+    monkeypatch.setattr(garmin_import, "fetch_source", source)
+    return content, failing
+
+
+def test_partial_retry_concurrent_and_offline(logged, upstream, caplog):
+    content, failing = upstream
+    action = "/api/garmin/activities/4312/import"
+    pending = "/api/garmin/activities"
+    failing.add("/activity-service/activity/4312/workouts")
+    failure = logged.post(action, json={})
+    assert failure.status_code == 502 and "entrenaments vinculats" in failure.text
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(GarminImport)) == 0
+        assert db.scalar(select(func.count()).select_from(Training).where(Training.garmin_id == "4312")) == 0
+    assert len(logged.get(pending).json()["activities"]) == 1
+    failing.clear()
+    with ThreadPoolExecutor(2) as pool:
+        responses = list(pool.map(lambda _: logged.post(action, json={"manual_distance": True}), range(2)))
+    assert [r.status_code for r in responses] == [200, 200]
+    assert responses[0].json() == responses[1].json()
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(GarminImport)) == 1
+        assert db.scalar(select(func.count()).select_from(Training).where(Training.garmin_id == "4312")) == 1
+    detail = "/api/workouts/" + responses[0].json()["id"]
+    path = detail + "/garmin"
+    assert logged.get(pending).json()["activities"] == []
+    assert logged.get(detail).json()["garmin_import"] is True
+    assert logged.delete("/api/garmin").status_code == 200
+    assert logged.post(action, json={}).json() == responses[0].json()
+    shown = logged.get(path).json()
+    assert shown["summary"]["distance_m"]["value"] == 32
+    assert shown["sample_distance"] == 28.8
+    assert shown["manual_distance"] is True
+    assert shown["zones"][0]["duration"] == 0
+    assert next(chart for chart in shown["charts"] if chart["title"] == "Velocitat estimada")["points"][0][1] == 0
+    records = next(table for table in shown["tables"] if table["id"] == "fit:20")
+    assert records["count"] == 25 and len(records["rows"]) == 20
+    assert records["fields"]["135"]["id"] == 135 and records["fields"]["135"]["unit"] is None
+    assert records["rows"][0]["135"] == 0 and records["rows"][1]["135"] is None
+    assert "135" not in records["rows"][2]
+    page = logged.get(path + "/table", params={"table": "fit:20", "page": 2}).json()
+    assert len(page["rows"]) == 5
+    response = logged.get(path + "/export")
+    exported = response.json()
+    assert exported["sources"] == {"listing": LISTING, "detail": DETAIL, "workouts": []}
+    assert exported["original_json"]["workouts"] == "[ ]"
+    all_rows = exported["fit"]["messages"]["20"]["rows"]
+    assert records["rows"] + page["rows"] == [row["values"] for row in all_rows]
+    assert all_rows[1]["raw"]["enhanced_speed"] == 1700
+    assert base64.b64decode(exported["fit_original_base64"]) == content
+    downloaded = logged.get(path + "/export?format=fit").content
+    assert hashlib.sha256(downloaded).digest() == hashlib.sha256(content).digest()
+    csv_data = logged.get(path + "/export?format=csv&table=fit:20").text.lstrip("\ufeff")
+    table = list(csv.reader(io.StringIO(csv_data), delimiter=";"))
+    column = table[0].index('"135"')
+    assert len(table) == 26 and [row[column] for row in table[1:4]] == ["0", "null", ""]
+    assert KEY not in response.text and TOKEN.decode() not in response.text
+    assert KEY not in caplog.text and TOKEN.decode() not in caplog.text
+
+
+def test_import_archive_permissions_follow_assignment(logged, upstream):
+    identifier = logged.post("/api/garmin/activities/4312/import", json={}).json()["id"]
+    path = f"/api/workouts/{identifier}/garmin"
+    athlete_id = logged.get("/api/me").json()["id"]
+    with ExitStack() as stack:
+        administrator, _ = admin(stack)
+        add(administrator, "entrenador", "coach", (athlete_id,))
+        add(administrator, "altra")
+        coach = login(stack, "entrenador")
+        other = login(stack, "altra")
+        urls = [
+            path, f"{path}/table?table=fit:20&page=2", f"{path}/export?format=fit",
+            f"{path}/export?format=json", f"{path}/export?format=csv&table=fit:20",
+        ]
+        for url in urls:
+            assert other.get(url).status_code == 404
+            assert coach.get(url + ("&" if "?" in url else "?") + f"athlete_id={athlete_id}").status_code == 200
+        assert coach.post("/api/garmin/activities/4312/import", json={}).status_code == 403
+        with SessionLocal.begin() as db:
+            db.execute(delete(Assignment).where(Assignment.athlete_id == athlete_id))
+        for url in urls:
+            assert coach.get(url + ("&" if "?" in url else "?") + f"athlete_id={athlete_id}").status_code == 404

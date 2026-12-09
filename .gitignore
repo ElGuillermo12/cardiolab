@@ -24,3 +24,6 @@ backups/
 md/CardioLab_traspaso_ChatGPT_Work.md
 
 .ruff_cache/
+
+# Inventari local amb entrenaments reals.
+/md/CardioLab_Inventari_Dades_Garmin.md

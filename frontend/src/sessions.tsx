@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { GarminDetail } from "./garmin-detail";
 import {
   Plus,
   CalendarDays,
@@ -619,6 +620,7 @@ export function Detail({ identifier }: { identifier: string }) {
     [image, setImage] = useState<{ id: string; name: string } | null>(null);
   if (error) return <ErrorBox text={error} />;
   if (!entry) return <Loading />;
+  if (entry.garmin_import) return <GarminDetail key={`${athleteId}-${identifier}`} identifier={identifier} />;
   const d = entry.document;
   const category = (title: string, keys: string[]) => (
     <section className="panel detail-panel">

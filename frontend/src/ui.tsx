@@ -38,7 +38,7 @@ ChartJS.register(
   Legend,
   Filler,
 );
-export function useLoad<T>(path: string, version = 0) {
+export function useLoad<T>(path: string | null, version = 0) {
   const { athleteId, onDenied } = useSport();
   const [data, setData] = useState<T | null>(null),
     [error, setError] = useState("");
@@ -46,6 +46,7 @@ export function useLoad<T>(path: string, version = 0) {
     let live = true;
     setData(null);
     setError("");
+    if (path === null) return;
     const request = new AbortController();
     api(withAthlete(path, athleteId), { signal: request.signal })
       .then((d) => {

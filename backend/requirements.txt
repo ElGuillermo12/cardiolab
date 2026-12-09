@@ -1,4 +1,5 @@
 fastapi==0.165.0
+garmin-fit-sdk==21.223.0
 uvicorn==0.38.0
 SQLAlchemy==2.0.44
 alembic==1.17.2

@@ -76,6 +76,7 @@ export type Attachment = {
 export type Entry = {
   document: Doc;
   revision: number;
+  garmin_import?: boolean;
   attachments: Attachment[];
   comparisons: Record<
     string,
@@ -121,6 +122,7 @@ export const labels: Record<string, string> = {
   neutral: "Sense valoració",
   garmin: "Garmin",
   treadmill: "Cinta",
+  strength: "Força",
   outdoor: "Exterior",
   user: "Usuari",
   calculated: "Càlcul",

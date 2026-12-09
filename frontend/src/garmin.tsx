@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Watch } from "lucide-react";
-import { api, dateFmt, fmt, today } from "./data";
+import { api, dateFmt, fmt, go, today } from "./data";
 import { ErrorBox, Loading, useLoad } from "./ui";
 
 type Validity = "30" | "90" | "180" | "year";
@@ -254,7 +254,7 @@ export function GarminSettings() {
 
 const categories = { treadmill: "Cinta", strength: "Força" } as const;
 type ActivityCategory = keyof typeof categories;
-type GarminActivity = {
+export type GarminActivity = {
   id: string;
   category: ActivityCategory;
   name: string;
@@ -268,12 +268,12 @@ const defaultActivityNames = {
   strength: { originals: ["Fuerza", "Strength Training"], catalan: "Força" },
 };
 
-function activityName(activity: GarminActivity) {
+export function activityName(activity: GarminActivity) {
   const { originals, catalan } = defaultActivityNames[activity.category];
   return originals.includes(activity.name) ? catalan : activity.name;
 }
 
-function activityDuration(seconds: number | null) {
+export function activityDuration(seconds: number | null) {
   if (seconds === null) return "No disponible";
   const whole = Math.floor(seconds);
   const hours = Math.floor(whole / 3600);
@@ -287,6 +287,10 @@ export function GarminImportOption() {
   const [category, setCategory] = useState<ActivityCategory>("treadmill");
   const [activities, setActivities] = useState<GarminActivity[] | null>(null);
   const [activityError, setActivityError] = useState("");
+  const [chosen, setChosen] = useState<GarminActivity>();
+  const [manualDistance, setManualDistance] = useState(false);
+  const [importError, setImportError] = useState("");
+  const [importing, setImporting] = useState(false);
   const request = useRef<AbortController | null>(null);
   const tabs = useRef<Partial<Record<ActivityCategory, HTMLButtonElement>>>({});
   const openDialog = useCallback((dialog: HTMLDialogElement | null) => {
@@ -296,6 +300,7 @@ export function GarminImportOption() {
 
   function close() {
     request.current?.abort();
+    setChosen(undefined);
     setOpen(false);
   }
 
@@ -315,6 +320,36 @@ export function GarminImportOption() {
     }
   }
 
+  async function importActivity() {
+    if (!chosen || importing) return;
+    setImporting(true);
+    setImportError("");
+    try {
+      const result = await api(`/garmin/activities/${encodeURIComponent(chosen.id)}/import`, {
+        method: "POST", body: JSON.stringify({ manual_distance: manualDistance }),
+      });
+      setActivities((items) => items?.filter((item) => item.id !== chosen.id) ?? []);
+      close();
+      go("/workouts/" + result.id);
+    } catch (failure) {
+      setImportError((failure as Error).message);
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  function activityCard(activity: GarminActivity) {
+    return <>
+      <p className="small muted">{activity.started_local
+        ? `${dateFmt(activity.started_local.slice(0, 10))} · ${activity.started_local.slice(11, 16)}`
+        : "Hora d’inici no disponible"}</p>
+      <h3>{activityName(activity)}</h3>
+      <p>Durada · {activityDuration(activity.duration_s)}
+        {activity.distance_m !== undefined && <> · Distància · {fmt(activity.distance_m / 1000, 2)} km</>}
+      </p>
+    </>;
+  }
+
   const enabled = status?.available && status.configured;
   const visible = activities?.filter((activity) => activity.category === category);
   let hint = "Comprovant l’estat de Garmin Connect…";
@@ -331,8 +366,31 @@ export function GarminImportOption() {
       {open && (
         <dialog ref={openDialog} className="modal panel native-dialog garmin-activities"
           aria-labelledby="garmin-activities-title"
-          onCancel={(event) => { event.preventDefault(); close(); }}>
-          <h2 id="garmin-activities-title">Activitats de Garmin Connect</h2>
+          onCancel={(event) => {
+            event.preventDefault();
+            if (importing) return;
+            if (chosen) setChosen(undefined);
+            else close();
+          }}>
+          <h2 id="garmin-activities-title">{chosen ? "Importa l’activitat de Garmin" : "Activitats de Garmin Connect"}</h2>
+          {chosen ? <>
+            <div className="panel garmin-import-summary">{activityCard(chosen)}</div>
+            {chosen.category === "treadmill" && chosen.distance_m != null &&
+              <label className="garmin-confirm-distance">
+                <input type="checkbox" checked={manualDistance} disabled={importing}
+                  onChange={(event) => setManualDistance(event.target.checked)} />
+                Vaig introduir la distància final manualment al rellotge
+              </label>}
+            {importing && <p role="status">Recuperant el detall, el FIT i les dades vinculades de Garmin…</p>}
+            <ErrorBox text={importError} />
+            <div className="actions">
+              <button type="button" className="secondary" disabled={importing}
+                onClick={() => setChosen(undefined)}>Cancel·la</button>
+              <button type="button" className="primary" disabled={importing} onClick={importActivity}>
+                {importing ? "Important…" : importError ? "Torna-ho a provar" : "Importa l’activitat"}
+              </button>
+            </div>
+          </> : <>
           <div className="segmented" role="tablist" aria-label="Tipus d’activitat">
             {(Object.keys(categories) as ActivityCategory[]).map((item) => (
               <button key={item} type="button" role="tab" id={`garmin-tab-${item}`}
@@ -355,14 +413,12 @@ export function GarminImportOption() {
             {activityError ? <ErrorBox text={activityError} /> : !visible ? <Loading /> : visible.length ? (
               <ul className="garmin-activity-list">
                 {visible.map((activity) => (
-                  <li className="panel" key={activity.id}>
-                    <p className="small muted">{activity.started_local
-                      ? `${dateFmt(activity.started_local.slice(0, 10))} · ${activity.started_local.slice(11, 16)}`
-                      : "Hora d’inici no disponible"}</p>
-                    <h3>{activityName(activity)}</h3>
-                    <p>Durada · {activityDuration(activity.duration_s)}
-                      {activity.distance_m !== undefined && <> · Distància · {fmt(activity.distance_m / 1000, 2)} km</>}
-                    </p>
+                  <li key={activity.id}>
+                    <button className="panel garmin-activity-card" type="button" onClick={() => {
+                      setImportError("");
+                      setManualDistance(false);
+                      setChosen(activity);
+                    }}>{activityCard(activity)}</button>
                   </li>
                 ))}
               </ul>
@@ -371,6 +427,7 @@ export function GarminImportOption() {
           <div className="actions">
             <button type="button" className="secondary" onClick={close}>Tanca</button>
           </div>
+          </>}
         </dialog>
       )}
     </div>
