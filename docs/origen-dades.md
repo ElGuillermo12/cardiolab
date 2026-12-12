@@ -17,7 +17,7 @@ Cada pantalla consulta l’espai autoritzat. L’esportista veu el seu, l’entr
 |---|---|
 | **Sessions dels últims 90 dies**, **Temps acumulat** i **Distància acumulada** | `GET /api/statistics`, camp `volume`. El període per defecte va d’avui menys 89 dies fins avui, inclosos els extrems. Es compten les sessions registrades i se sumen els valors coneguts de `duration_s` i `distance_m`. El recompte de sessions amb dada surt de `duration_s_coverage` i `distance_m_coverage`. |
 | **Últim entrenament** | Primera sessió de `GET /api/workouts`, que ordena de més recent a més antiga per data local, hora local si consta i ID com a desempat. Aquesta targeta pot mostrar una sessió anterior als últims 90 dies. |
-| **Pla**, **resultats generals** i **resultats específics** de la targeta | Pla i límits de `document.plan`. Durada, distància i FC mitjana i màxima de `document.resultado.metrics`. Els resultats específics mostren el valor mesurat per a cada mètrica amb objectiu i el judici de l’API a `comparisons`. |
+| **Pla**, **resultats generals** i **resultats específics** de la targeta | Pla i límits de `document.plan`. Durada amb segons sencers, FC mitjana i màxima i, segons `modality`, calories estimades per a força o distància per a cinta. Els valors provenen de `document.resultado.metrics`. Els resultats específics mostren el valor mesurat per a cada mètrica amb objectiu i el judici de l’API a `comparisons`. |
 | **Temps per sessió** i **Distància per sessió** | `GET /api/statistics`, camp `evolution`, en el període de 90 dies. Cada punt correspon a una sessió i utilitza `duration_s / 60` en minuts o `distance_m / 1000` en km. En clicar un punt s’obre la sessió corresponent. |
 | **Últim pes registrat** | `GET /api/me` per al perfil propi o `GET /api/sport-profile` per a un perfil de lectura, camp `last_weight`. És el pesatge amb la data més recent i, si n’hi ha més d’un aquell dia, el darrer registrat. |
 | **Historial** i **Calendari** | `GET /api/workouts`. Els filtres de dates consulten `local_date` i l’ordre es pot invertir. El calendari agrupa les sessions per dia local i compta les que compleixen el filtre. |
@@ -25,6 +25,8 @@ Cada pantalla consulta l’espai autoritzat. L’esportista veu el seu, l’entr
 ## Detall d’un entrenament
 
 La pantalla rep `GET /api/workouts/{id}`. L’API retorna el document desat, la revisió, els adjunts, les comparacions amb el pla i el resum d’activitat.
+
+Quan `garmin_import` és cert, el detall utilitza `GET /api/workouts/{id}/garmin` per consultar l’arxiu local. Vegeu [fonts de Garmin, càlculs dels gràfics i exportacions](garmin-connect.md#importació-i-fonts-de-les-dades). La taula següent descriu el detall de les altres sessions.
 
 | Què es mostra | D’on surt |
 |---|---|

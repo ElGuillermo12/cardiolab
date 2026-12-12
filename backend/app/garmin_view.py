@@ -1,8 +1,10 @@
 """Projeccions del fitxer desat. Les dades originals continuen a l'arxiu."""
 
+import re
 from collections import defaultdict
 from datetime import datetime
-import re
+
+from .domain import METRICS
 
 
 CATEGORIES = ("session", "heart", "movement", "power", "laps", "sets", "samples", "technical")
@@ -20,6 +22,10 @@ JSON_UNITS = {
     **dict.fromkeys(("minTemperature", "maxTemperature", "averageTemperature"), "°C"),
     **dict.fromkeys(("averageRunningCadenceInStepsPerMinute", "maxRunningCadenceInStepsPerMinute",
                     "averageRunCadence", "maxRunCadence", "maxDoubleCadence"), "passos/min"),
+    **dict.fromkeys(("activityId", "activityUUID", "typeId", "parentTypeId"), "identificador"),
+    **dict.fromkeys(("avgStepLength", "maxDistance", "maxDistanceWithPrecision"), "m"),
+    "avgStepFrequency": "passos/min", "eBikeBatteryRemaining": "%", "noOfSplits": "trams",
+    "lastUpdateDate": "data i hora UTC", "uploadedDate": "data i hora UTC",
     "steps": "passos", "lapCount": "voltes", "waterEstimated": "ml",
     "totalSets": "sèries", "activeSets": "sèries", "sets": "sèries",
     "totalReps": "repeticions", "totalExerciseReps": "repeticions", "reps": "repeticions",
@@ -48,16 +54,20 @@ def number(value):
 
 
 def categorize(path):
-    name = path.lower()
+    name = path.lower().replace("_", "")
+    if name.isdigit():
+        return "technical"
     if any(key in name for key in ("workouts", "reps", "exercises", "activesets", "totalsets")):
         return "sets"
-    if any(key in name for key in ("split", "lap")):
+    if any(key in name for key in ("split", "lapcount", "lapduration")):
         return "laps"
+    if name.endswith("distance"):
+        return "session"
     if any(key in name for key in ("heart", "heartrate", "averagehr", "maxhr", "minhr", "respiration", "hrtimeinzone")):
         return "heart"
     if any(key in name for key in ("power", "effect", "trainingload", "bodybattery", "intensityminutes", "totalwork")):
         return "power"
-    if any(key in name for key in ("speed", "cadence", "pace", "contact", "stride", "vertical", "altitude")):
+    if any(key in name for key in ("speed", "cadence", "pace", "contact", "stride", "vertical", "altitude", "stancetime", "steps", "steplength", "oscillation")):
         return "movement"
     if any(key in name for key in ("metadata", "timezone")):
         return "technical"
@@ -75,6 +85,8 @@ def json_fields(rows, title):
                 unit = "s"
             else:
                 unit = JSON_UNITS.get(name)
+            if isinstance(value, bool):
+                unit = "booleà"
             fields.setdefault(path, {"id": path, "unit": unit, "type": "boolean" if isinstance(value, bool) else None})
     return fields
 
@@ -109,6 +121,7 @@ def json_tables(sources):
 
 def tables(data):
     yield from json_tables(data["sources"])
+    definitions = []
     for identifier, group in data["fit"]["messages"].items():
         name = group["name"]
         if name == "record":
@@ -125,8 +138,18 @@ def tables(data):
             category = "technical"
         fields = dict(group["fields"])
         rows = [row["values"] for row in group["rows"]]
+        for index, definition in group["definitions"].items():
+            definitions.append({"message_id": group["id"], "message_name": name,
+                                "definition": index, **definition})
+        raw_fields = {key for row in group["rows"] for key in row["raw"]}
+        for key in sorted((raw_fields | {key for row in rows for key in row}) - fields.keys()):
+            fields[key] = {"id": key, "unit": None}
         yield {"id": f"fit:{identifier}", "title": f"{name} · {identifier}", "source": "FIT",
-               "category": category, "fields": fields, "rows": rows}
+               "category": category, "fields": fields, "rows": rows,
+               "originals": group["rows"]}
+    if definitions:
+        yield {"id": "fit:definitions", "title": "definitions", "source": "FIT", "category": "technical",
+               "fields": json_fields(definitions, ""), "rows": definitions}
 
 
 def fit_rows(data, name):
@@ -151,6 +174,9 @@ def source_readings(listing, detail, session):
             value = obj.get(name.rsplit(".", 1)[-1])
             if number(value):
                 result[metric] = {"value": value * factor, "original": value,
+                                  "unit": METRICS[metric][1],
+                                  "original_unit": "m/s" if factor != 1 else METRICS[metric][1],
+                                  "calculation": "original * factor" if factor != 1 else None,
                                   "factor": factor, "source": source, "field": name}
                 break
     return result
@@ -198,13 +224,8 @@ def overview(data):
     session = next(iter(fit_rows(data, "session")), {})
     records = fit_rows(data, "record")
     charts = charts_for(records, session.get("start_time"))
-    zones = [{"label": f"Zona {index}", "duration": listing[f"hrTimeInZone_{index}"], "source": "Llistat"}
-             for index in range(1, 6) if number(listing.get(f"hrTimeInZone_{index}"))]
-    if not zones:
-        session_zones = next((r.get("time_in_hr_zone") for r in fit_rows(data, "time_in_zone")
-                              if r.get("reference_mesg") == "session" and isinstance(r.get("time_in_hr_zone"), list)), [])
-        zones = [{"label": f"Índex FIT {index}", "duration": value, "source": "FIT"}
-                 for index, value in enumerate(session_zones) if number(value)]
+    summary = source_readings(listing, detail, session)
+    zones = heart_zones(listing, fit_rows(data, "time_in_zone"), summary.get("duration_s", {}).get("value"))
     movement = {}
     for row in fit_rows(data, "split_summary"):
         kind, duration = row.get("split_type"), row.get("total_timer_time")
@@ -224,7 +245,97 @@ def overview(data):
     sample_distance = next((row["distance"] for row in reversed(records) if number(row.get("distance"))), None)
     return {
         "activity": data["activity"], "manual_distance": data["manual_distance"],
-        "summary": source_readings(listing, detail, session),
+        "summary": summary,
         "sample_distance": sample_distance, "charts": charts, "zones": zones,
         "movement": movement, "respiration": respiration,
     }
+
+
+def heart_zones(listing, records, total):
+    zone_record = next((r for r in records if r.get("reference_mesg") == "session"), {})
+    limits = zone_record.get("hr_zone_high_boundary") or []
+    times = zone_record.get("time_in_hr_zone") or []
+    zones = []
+    remaining = total
+    if not isinstance(times, list):
+        times = []
+    if not isinstance(limits, list):
+        limits = []
+
+    def add(index, label, duration, source):
+        zone = {"index": index, "label": label, "duration": duration, "source": source, "unit": "s"}
+        if total and total > 0:
+            zone["percent"] = duration * 100 / total
+        if index is not None:
+            if index > 0 and index <= len(limits) and number(limits[index - 1]):
+                zone["lower"] = limits[index - 1]
+            if index < len(limits) and number(limits[index]):
+                zone["upper"] = limits[index]
+        zones.append(zone)
+
+    for index in range(1, 6):
+        seconds = listing.get(f"hrTimeInZone_{index}")
+        source = "Llistat"
+        if not number(seconds) and index < len(times):
+            seconds = times[index]
+            source = "FIT"
+        if number(seconds):
+            add(index, f"Zona {index}", seconds, source)
+            if remaining is not None:
+                remaining -= seconds
+    for index, seconds in enumerate(times):
+        if 1 <= index <= 5 or not number(seconds) or seconds <= 0:
+            continue
+        label = "Per sota de la zona 1" if index == 0 else "Per sobre de la zona 5"
+        add(index, label, seconds, "FIT")
+        if remaining is not None:
+            remaining -= seconds
+    if zones and remaining is not None and remaining > 0.001:
+        add(None, "Temps sense classificar", round(remaining, 6), "CardioLab")
+    return zones
+
+
+def export_summary(data):
+    view = overview(data)
+    activity = data["activity"]
+    return {
+        "activity_id": activity["id"], "type": activity["category"],
+        "started_local": activity["started_local"], "manual_distance": data["manual_distance"],
+        "metrics": view["summary"],
+        "last_record_distance": {"value": view["sample_distance"], "unit": "m",
+                                 "source": "FIT", "field": "record.distance", "selection": "last_non_null"},
+        "heart_zones": view["zones"],
+        "zone_calculations": {
+            "percent": "duration * 100 / metrics.duration_s.value",
+            "limits": "FIT time_in_zone.hr_zone_high_boundary (bpm)",
+            "unclassified": "metrics.duration_s.value - sum(recorded_zone_durations)",
+        },
+        "movement": {key: {**reading, "unit": "s"} for key, reading in view["movement"].items()},
+        "respiration": {**view["respiration"], "unit": "respiracions/min"} if view["respiration"] else None,
+    }
+
+
+def category_index(items):
+    result = {key: [] for key in CATEGORIES}
+    for item in items:
+        by_category = defaultdict(list)
+        for key in item["fields"]:
+            category = field_category(item, key)
+            by_category[category].append(key)
+        source, identifier = item["id"].split(":", 1)
+        if source == "fit":
+            location = "fit.messages.*.definitions" if identifier == "definitions" else f"fit.messages.{identifier}.rows[].values"
+        else:
+            location = f"sources.{source}"
+            if item["title"] != item["source"]:
+                location += "[]" if source == "workouts" else f".{identifier}[]"
+        for category, fields in by_category.items():
+            result[category].append({"table": item["id"], "source": item["source"],
+                                     "path": location, "fields": fields, "count": len(item["rows"])})
+    return result
+
+
+def field_category(item, key):
+    if item["category"] == "session":
+        return categorize(key)
+    return item["category"]

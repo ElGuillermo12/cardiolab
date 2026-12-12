@@ -67,6 +67,32 @@ Selecciona una activitat a **Registra una sessió → Importa de Garmin Connect*
 
 Els gràfics s’alimenten només de l’arxiu desat. Les dades amb significat o unitat sense confirmar es poden consultar a les taules amb el número de camp original i descarregar-les. Al JSON, `sources` conserva els objectes de Garmin, `original_json` inclou el text del detall i les dades vinculades, i `fit` inclou les definicions, valors crus, valors descodificats, unitats i camps derivats pel lector. El mateix JSON inclou el FIT original en Base64, disponible també com a descàrrega binària. Els CSV de les taules codifiquen els valors com a literals JSON. Una cel·la sense contingut indica absència, `null` representa un buit i `0` és un zero registrat. [Esquema de Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/swagger-docs/) · [SDK FIT de Garmin](https://github.com/garmin/fit-python-sdk)
 
+### Consulta de les sessions desades
+
+Obre **Entrenaments** i tria una sessió importada. **Resum** mostra els totals de la sessió. A **Cor i respiració**, cada barra cobreix el percentatge de la durada total, calculat com a `100 × segons de la zona / durada de la sessió en segons`. Els límits provenen de `time_in_zone.hr_zone_high_boundary` del FIT de sessió. S’indica a part el temps registrat fora dels límits i, si queda durada sense atribuir, la diferència entre el total i la suma dels temps registrats. Si manca la durada total o és zero, el percentatge queda sense calcular.
+
+Toca el gràfic, passa-hi el ratolí o utilitza les fletxes esquerra i dreta amb el gràfic enfocat. Arrossega en horitzontal per ampliar un tram comú i selecciona **Tota la sessió** o prem Esc per restablir-lo. El mínim, la mitjana aritmètica i el màxim es calculen amb les mostres numèriques de l’interval visible, inclosos els zeros. S’ometen els buits. La mitjana de les mostres pot diferir de la que Garmin registra per a la sessió.
+
+**Totes les dades de Garmin** agrupa els camps segons el significat i conserva les lectures de cada font. Les taules de sèries mostren 20 files per pàgina. Es poden desplaçar horitzontalment i permeten saltar a qualsevol pàgina. «Def.» identifica la definició FIT de la fila dins del missatge. A **Dades tècniques** es poden consultar els camps declarats a cada definició.
+
+### Exportació per a l’entrenador
+
+Les descàrregues de **Totes les dades de Garmin** inclouen la sessió sencera, independentment del zoom i la pàgina. L’API comprova els permisos a cada petició. L’entrenador ha d’indicar l’esportista assignat amb `athlete_id`. La revocació impedeix noves consultes i descàrregues. Els fitxers ja descarregats poden contenir informació privada de salut i del dispositiu.
+
+| `GET /api/workouts/{id}/garmin/export` | Contingut |
+|---|---|
+| `?format=json` | JSON complet per a l’entrenador amb `export_version: 2`. |
+| `?format=zip` | Totes les taules en CSV, incloses les definicions FIT. |
+| `?format=csv&table=fit:20` | Una taula individual, en aquest exemple les mostres del rellotge. Cada CSV utilitza UTF-8 amb BOM i el separador `;`. |
+| `?format=fit` | Els bytes originals del FIT desat. |
+
+El JSON conserva els camps anteriors i afegeix una versió pròpia de l’exportació. `version` continua indicant la versió de l’arxiu intern. El format d’importació manual i les exportacions generals de CardioLab es mantenen.
+
+1. Comença per `summary`. Conté identificador, modalitat, inici local en format ISO 8601, indicador de distància manual i mètriques. A `metrics`, cada lectura inclou `value`, `unit`, `source`, `field`, `original`, `original_unit`, `factor` i `calculation`. `last_record_distance` selecciona l’última distància numèrica de la sèrie. `zone_calculations` documenta els càlculs de les zones.
+2. Consulta `categories` per localitzar camps de `session`, `heart`, `movement`, `power`, `laps`, `sets`, `samples` i `technical`. Cada entrada indica taula, font, ruta, camps i recompte. El punt separa nivells, `[]` recorre una llista i `*` indica tots els missatges FIT. Per consultar un valor del detall, parteix de `sources.detail` i segueix el nom del camp, per exemple `summaryDTO.averageHR`. Les unitats es consulten per taula a `json_fields` o al diccionari `fields` de cada missatge FIT. Una unitat nul·la indica que no s’ha confirmat.
+3. Per a les mostres, recorre `fit.messages["20"].rows` en ordre. Cada fila conserva `definition`, `values` amb els valors descodificats i l’instant quan consta, `raw` amb els originals i `derived` amb els camps calculats pel lector. La taula de definicions agrupa `definitions` per identificador de missatge i de definició. Les voltes, els trams i les sèries segueixen la mateixa estructura als missatges corresponents.
+4. Conserva la distinció de `missing_values` entre zero numèric, valor nul i clau absent. Una cadena buida, una llista buida i un objecte buit conserven el seu tipus. `fit_original_base64` permet recuperar el binari original.
+
 ### Contrast dels gràfics
 
 A la VM s’han contrastat les lectures de freqüència cardíaca, velocitat, dinàmica, potència i temperatura amb les sèries FIT oficials disponibles i els totals amb els JSON de l’API. Les dues activitats de referència no inclouen una sèrie ni un valor agregat de respiració amb un camp de significat confirmat. Els missatges FIT de semàntica desconeguda continuen disponibles com a dades i es podran contrastar si se n’identifica la font. Queda pendent comparar la presentació i el conjunt de gràfics amb el visor web de Garmin Connect.

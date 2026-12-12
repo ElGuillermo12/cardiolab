@@ -18,7 +18,7 @@ from . import garmin
 from .db import GarminCredential, GarminImport, SessionLocal, Training
 from .domain import METRICS, Model, Workout
 from .garmin_fit import decode_fit
-from .garmin_view import overview, tables
+from .garmin_view import category_index, export_summary, field_category, overview, tables
 from .security import Auth, fail, sport_target
 
 router = APIRouter()
@@ -195,7 +195,12 @@ def data_view(identifier: str, auth: Auth, athlete_id: int | None = None):
 def table_view(table, page):
     rows = table["rows"]
     start = (page - 1) * 20
-    return {**table, "rows": rows[start:start + 20], "count": len(rows), "page": page}
+    metadata = {k: v for k, v in table.items() if k not in ("rows", "originals")}
+    metadata["fields"] = {name: {**info, "category": field_category(table, name)}
+                          for name, info in table["fields"].items()}
+    if "originals" in table:
+        metadata["originals"] = table["originals"][start:start + 20]
+    return {**metadata, "rows": rows[start:start + 20], "count": len(rows), "page": page}
 
 
 def find_table(data, name):
@@ -221,26 +226,43 @@ def export(identifier: str, auth: Auth, format: str = "json", table: str | None 
     if format == "fit":
         body, media = original, "application/octet-stream"
     elif format == "json":
+        items = list(tables(data))
         json_tables = [
             {key: value for key, value in item.items() if key != "rows"}
-            for item in tables(data) if item["source"] != "FIT"
+            for item in items if item["source"] != "FIT"
         ]
-        body = json_cell({**data, "json_fields": json_tables, "fit_original_base64": base64.b64encode(original).decode()})
+        body = json_cell({
+            "export_version": 2, "summary": export_summary(data),
+            "categories": category_index(items),
+            "missing_values": {"absent": "omitted key", "empty": "null", "zero": 0},
+            **data, "json_fields": json_tables,
+            "fit_original_base64": base64.b64encode(original).decode(),
+        })
         media = "application/json"
     elif format == "csv":
-        item = find_table(data, table)
-        fields = item["fields"]
-        stream = io.StringIO(newline="")
-        writer = csv.writer(stream, delimiter=";")
-        # Els literals JSON diferencien el buit (null o "") de l'absència (cel·la buida).
-        writer.writerow(["Fila", *(json_cell(name) + (" (" + str(info["unit"]) + ")" if info["unit"] else "")
-                                   for name, info in fields.items())])
-        for number, row in enumerate(item["rows"], 1):
-            writer.writerow([number, *(json_cell(row[name]) if name in row else "" for name in fields)])
-        body, media = "\ufeff" + stream.getvalue(), "text/csv"
+        body, media = csv_bytes(find_table(data, table)), "text/csv"
+    elif format == "zip":
+        stream = io.BytesIO()
+        with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for index, item in enumerate(tables(data), 1):
+                name = re.sub(r"[^a-zA-Z0-9_-]", "_", item["id"])[:100]
+                archive.writestr(f"{index:02d}-{name}.csv", csv_bytes(item))
+        body, media = stream.getvalue(), "application/zip"
     else:
-        fail(422, "Tria JSON, CSV o FIT.")
+        fail(422, "Tria JSON, CSV, ZIP o FIT.")
     return Response(body, media_type=media, headers={
         "Content-Disposition": f'attachment; filename="cardiolab-garmin.{format}"',
         "Cache-Control": "private, no-store",
     })
+
+
+def csv_bytes(item):
+    fields = item["fields"]
+    stream = io.StringIO(newline="")
+    writer = csv.writer(stream, delimiter=";")
+    # Una cel·la buida denota absència. Els literals JSON conserven null, "" i 0.
+    writer.writerow(["Fila", *(json_cell(name) + (" (" + str(info["unit"]) + ")" if info["unit"] else "")
+                               for name, info in fields.items())])
+    for number, row in enumerate(item["rows"], 1):
+        writer.writerow([number, *(json_cell(row[name]) if name in row else "" for name in fields)])
+    return stream.getvalue().encode("utf-8-sig")

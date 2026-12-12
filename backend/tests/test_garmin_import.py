@@ -113,6 +113,14 @@ def test_partial_retry_concurrent_and_offline(logged, upstream, caplog):
     assert len(page["rows"]) == 5
     response = logged.get(path + "/export")
     exported = response.json()
+    assert exported["export_version"] == 2
+    assert exported["summary"]["activity_id"] == "4312"
+    assert exported["summary"]["metrics"]["distance_m"]["value"] == 32
+    assert exported["summary"]["metrics"]["distance_m"]["unit"] == "m"
+    assert exported["summary"]["last_record_distance"]["value"] == 28.8
+    assert exported["categories"]["samples"][0]["count"] == 25
+    assert exported["categories"]["samples"][0]["path"] == "fit.messages.20.rows[].values"
+    assert set(exported["categories"]["samples"][0]["fields"]) == set(records["fields"])
     assert exported["sources"] == {"listing": LISTING, "detail": DETAIL, "workouts": []}
     assert exported["original_json"]["workouts"] == "[ ]"
     all_rows = exported["fit"]["messages"]["20"]["rows"]
@@ -125,6 +133,20 @@ def test_partial_retry_concurrent_and_offline(logged, upstream, caplog):
     table = list(csv.reader(io.StringIO(csv_data), delimiter=";"))
     column = table[0].index('"135"')
     assert len(table) == 26 and [row[column] for row in table[1:4]] == ["0", "null", ""]
+    assert records["originals"] + page["originals"] == all_rows
+    definitions = next(table for table in shown["tables"] if table["id"] == "fit:definitions")
+    assert {row["definition"]: row["fields"] for row in definitions["rows"]} == {
+        key: value["fields"] for key, value in exported["fit"]["messages"]["20"]["definitions"].items()
+    }
+    indexed = {(item["table"], key) for category in exported["categories"].values()
+               for item in category for key in item["fields"]}
+    assert indexed == {(table["id"], key) for table in shown["tables"] for key in table["fields"]}
+    assert "summaryDTO.distance" in next(item["fields"] for item in exported["categories"]["session"]
+                                         if item["table"] == "detail:session")
+    with ZipFile(io.BytesIO(logged.get(path + "/export?format=zip").content)) as archive:
+        assert len(archive.namelist()) == len(shown["tables"])
+        csv_name = next(name for name in archive.namelist() if name.endswith("-fit_20.csv"))
+        assert archive.read(csv_name).decode("utf-8-sig") == csv_data
     assert KEY not in response.text and TOKEN.decode() not in response.text
     assert KEY not in caplog.text and TOKEN.decode() not in caplog.text
 
@@ -141,7 +163,7 @@ def test_import_archive_permissions_follow_assignment(logged, upstream):
         other = login(stack, "altra")
         urls = [
             path, f"{path}/table?table=fit:20&page=2", f"{path}/export?format=fit",
-            f"{path}/export?format=json", f"{path}/export?format=csv&table=fit:20",
+            f"{path}/export?format=zip", f"{path}/export?format=json", f"{path}/export?format=csv&table=fit:20",
         ]
         for url in urls:
             assert other.get(url).status_code == 404
@@ -151,3 +173,15 @@ def test_import_archive_permissions_follow_assignment(logged, upstream):
             db.execute(delete(Assignment).where(Assignment.athlete_id == athlete_id))
         for url in urls:
             assert coach.get(url + ("&" if "?" in url else "?") + f"athlete_id={athlete_id}").status_code == 404
+
+
+def test_zones_use_total_duration_and_preserve_unclassified_time():
+    from app.garmin_view import heart_zones
+
+    records = [{"reference_mesg": "session", "hr_zone_high_boundary": [90, 110, 125],
+                "time_in_hr_zone": [8, 60, 0]}]
+    zones = heart_zones({"hrTimeInZone_1": 60}, records, 100)
+    assert [(z["index"], z["percent"]) for z in zones] == [(1, 60), (2, 0), (0, 8), (None, 32)]
+    assert zones[0]["lower"] == 90 and zones[0]["upper"] == 110
+    assert zones[-1]["source"] == "CardioLab"
+    assert "percent" not in heart_zones({"hrTimeInZone_1": 0}, [], 0)[0]

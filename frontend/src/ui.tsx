@@ -1,6 +1,7 @@
+import { MetricTile } from "./workout-metrics";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Download, Activity, ArrowUpRight, FileQuestion } from "lucide-react";
+import { Download, Footprints, Dumbbell, Mountain, FileQuestion } from "lucide-react";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -188,6 +189,8 @@ export function Assessment({ entry }: { entry: Entry }) {
 }
 export function SessionCard({ entry }: { entry: Entry }) {
   const { athleteId } = useSport();
+  const strength = entry.document.modality === "strength";
+  const Icon = strength ? Dumbbell : entry.document.modality === "outdoor" ? Mountain : Footprints;
   const d = entry.document,
     targets = Object.entries(d.plan?.targets || {}).filter(([, t]) => t);
   return (
@@ -198,15 +201,17 @@ export function SessionCard({ entry }: { entry: Entry }) {
         aria-label={`Consulta la sessió del ${dateFmt(d.local_date)}`}
       >
         <div className="card-top">
-          <span className="session-date">
-            <Activity size={17} />
-            {dateFmt(d.local_date)}
-            {d.local_time && ` · ${d.local_time.slice(0, 5)}`}
-          </span>
-          <span className="badge">{labels[d.status]}</span>
+          <div className={strength ? "session-type tone-orange" : "session-type tone-violet"}>
+            <span className="workout-icon"><Icon size={22} /></span>
+            <div>
+              <h3>{labels[d.modality || "treadmill"]}</h3>
+              <span className="session-date">{dateFmt(d.local_date)}{d.local_time && ` · ${d.local_time.slice(0, 5)}`}</span>
+            </div>
+          </div>
+          <span className={`badge ${d.status}`}>{labels[d.status]}</span>
         </div>
-        <div className="session-columns">
-          <div>
+        <div className={d.plan ? "session-columns" : "compact-session"}>
+          {d.plan && <div>
             <p className="eyebrow">Pla de la sessió</p>
             <h3>{d.plan?.objective || "Objectiu no registrat"}</h3>
             <p>{d.plan?.description || "No registrat"}</p>
@@ -222,21 +227,16 @@ export function SessionCard({ entry }: { entry: Entry }) {
                 ))}
               </div>
             )}
-          </div>
+          </div>}
           <div>
-            <h4>Resultats generals</h4>
+            {d.plan && <h4>Resultats generals</h4>}
             <dl className="results-grid">
-              {["duration_s", "distance_m", "hr_avg_bpm", "hr_max_bpm"].map(
-                (key) => (
-                  <div key={key}>
-                    <dt>{metrics[key][0]}</dt>
-                    <dd>{formatMetric(d, key)}</dd>
-                  </div>
-                ),
+              {["duration_s", strength ? "calories_kcal" : "distance_m", "hr_avg_bpm", "hr_max_bpm"].map(
+                (key) => <MetricTile key={key} name={key} value={d.resultado.metrics[key]?.value} />,
               )}
             </dl>
-            <h4>Resultats específics</h4>
-            {targets.length ? (
+            {targets.length > 0 && <h4>Resultats específics</h4>}
+            {targets.length > 0 &&
               targets.map(([key]) => {
                 const c = entry.comparisons[key];
                 return (
@@ -251,14 +251,11 @@ export function SessionCard({ entry }: { entry: Entry }) {
                   </div>
                 );
               })
-            ) : (
-              <p className="muted small">
-                No hi ha objectius estructurats per comparar.
-              </p>
-            )}
+            }
           </div>
         </div>
-        <Assessment entry={entry} />
+        {d.resultado.assessment ? <Assessment entry={entry} /> :
+          <p className="assessment-empty">Sense valoració</p>}
         <span className="sr-only">Obre el detall</span>
       </a>
     </article>

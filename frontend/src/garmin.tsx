@@ -1,3 +1,4 @@
+import { durationParts } from "./workout-metrics";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, CheckCircle2, Watch } from "lucide-react";
 import { api, dateFmt, fmt, go, today } from "./data";
@@ -275,10 +276,7 @@ export function activityName(activity: GarminActivity) {
 
 export function activityDuration(seconds: number | null) {
   if (seconds === null) return "No disponible";
-  const whole = Math.floor(seconds);
-  const hours = Math.floor(whole / 3600);
-  const minutes = Math.floor(whole / 60) % 60;
-  return `${hours ? `${hours} h ` : ""}${minutes} min ${whole % 60} s`;
+  return durationParts(seconds).map((part) => part.join(" ")).join(" ");
 }
 
 export function GarminImportOption() {

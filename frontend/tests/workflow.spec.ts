@@ -442,9 +442,13 @@ test("confirma, reprèn i consulta una importació de Garmin", async ({ page }) 
     activity, manual_distance: true, sample_distance: 28.8, summary: {
       distance_m: { value: 32, source: "Detall JSON", field: "summaryDTO.distance", factor: 1, original: 32 },
     },
-    tables: [table], zones: [], movement: {}, respiration: null,
+    tables: [table, {
+      id: "fit:definitions", title: "definitions", source: "FIT", category: "technical",
+      count: 2, page: 1, fields: { definition: { id: "definition", unit: null } },
+      rows: [{ definition: "0" }, { definition: "1" }],
+    }], zones: [], movement: {}, respiration: null,
     charts: [{ category: "heart", title: "Freqüència cardíaca", unit: "bpm",
-      fields: ["heart_rate"], factor: 1, points: [[0, 110], [1, null], [2, 112]] }],
+      fields: ["heart_rate"], factor: 1, points: [[0, 110], [1, null], [2, 112], [3, 119], [4, 125], [5, 120]] }],
   } }));
   await page.route(workout + "/garmin/table?**", (route) => route.fulfill({
     json: { ...table, page: 2, rows: [{ "135": 21 }] },
@@ -468,20 +472,38 @@ test("confirma, reprèn i consulta una importació de Garmin", async ({ page }) 
   await page.getByRole("button", { name: "Cor i respiració", exact: true }).click();
   await expect(page.getByRole("img", { name: "Freqüència cardíaca" })).toBeVisible();
   await expect(page.getByText("No registrada", { exact: true })).toBeVisible();
-  await page.getByLabel("Punt (s)").fill("1");
-  await expect(page.getByText(/1 s · Sense mostra/)).toBeVisible();
+  await expect(page.getByLabel("Punt (s)")).toHaveCount(0);
+  const plot = page.getByRole("group", { name: "Consulta Freqüència cardíaca" });
+  await plot.focus();
+  await plot.press("ArrowRight");
+  await plot.press("ArrowRight");
+  await expect(plot.locator("output")).toContainText("Sense mostra");
+  await plot.press("ArrowRight");
+  await expect(plot.locator("output")).toContainText("112 bpm");
+  await expect(page.getByText("summaryDTO.distance")).toHaveCount(0);
+  await plot.scrollIntoViewIfNeeded();
+  const rect = (await plot.boundingBox())!;
+  await page.mouse.move(rect.x + 55, rect.y + 90);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width * .7, rect.y + 90);
+  await page.mouse.up();
+  await page.getByRole("button", { name: "Tota la sessió" }).click();
   await page.getByRole("button", { name: "Totes les dades de Garmin" }).click();
   await expect(page.getByRole("link", { name: "FIT original" })).toHaveAttribute("href", /format=fit/);
-  await expect(page.getByRole("link", { name: "Exporta totes les dades (JSON)" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "JSON complet per a l’entrenador" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Totes les taules CSV (ZIP)" })).toHaveAttribute("href", /format=zip/);
+  await page.getByRole("button", {name: "Mostres temporals"}).click();
+  await expect(page.getByRole("heading", { name: "Mostres temporals" })).toBeFocused();
   await expect(page.getByRole("cell", { name: "Buit", exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Absent", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Següent" }).click();
-  await expect(page.getByText("Pàgina 2 de 2")).toBeVisible();
+  await expect(page.getByLabel("Pàgina de Mostres del rellotge")).toHaveValue("2");
   await expect(page.getByRole("cell", { name: "21", exact: true })).toBeVisible();
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 360, height: 800 });
   await page.getByRole("button", { name: "Activa el tema fosc" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await expect(page.getByRole("link", { name: "CSV · Definicions dels missatges FIT" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.goto("/#/register");
   await open.click();
   await expect(page.getByText(/Cap activitat recent de cinta/)).toBeVisible();
