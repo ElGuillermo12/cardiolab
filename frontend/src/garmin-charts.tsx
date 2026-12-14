@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Line } from "react-chartjs-2";
 import type { Chart as ChartJS, ChartOptions } from "chart.js";
-import { Activity, Gauge, HeartPulse, Wind, Zap, Thermometer, RotateCcw } from "lucide-react";
+import { Activity, Route, Gauge, HeartPulse, Wind, Zap, Thermometer, RotateCcw } from "lucide-react";
 import { fmt } from "./data";
 import { activityDuration } from "./garmin";
 
@@ -28,6 +28,7 @@ function chartStyle(chart: Series) {
     ? { Icon: HeartPulse, tone: "red" } : { Icon: Wind, tone: "teal" };
   if (chart.category === "power") return { Icon: Zap, tone: "orange" };
   if (chart.fields.includes("temperature")) return { Icon: Thermometer, tone: "orange" };
+  if (chart.fields.includes("distance")) return {Icon:Route,tone:"distance"};
   if (chart.fields.includes("speed")) return { Icon: Gauge, tone: "blue" };
   const tones: Record<string,string> = {distance:"distance",cadence:"teal",step_length:"stride",
     stance_time:"contact",vertical_oscillation:"vertical",vertical_ratio:"violet"};
@@ -145,7 +146,7 @@ export function SeriesChart({ chart, timeline, technical }: { chart: Series; tim
       </>}
     </div>
     {technical && <p className="muted small">FIT · <code>{chart.fields.join(" / ")}</code>
-      {chart.factor !== 1 && <> · Conversió × {fmt(chart.factor, 3)}</>}</p>}
+      {chart.fields.includes("cadence") ? " · Doble de la suma de la cadència i la fracció disponible" : chart.factor !== 1 && <> · Conversió × {fmt(chart.factor, 3)}</>}</p>}
   </section>;
 }
 

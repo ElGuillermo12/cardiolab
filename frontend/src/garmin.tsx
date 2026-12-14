@@ -280,7 +280,7 @@ export function activityDuration(seconds: number | null) {
   return durationParts(seconds).map((part) => part.join(" ")).join(" ");
 }
 
-export function GarminImportOption() {
+export function GarminImportOption({onOpen, onClose, automatic}: {onOpen:()=>void; onClose:()=>void; automatic:boolean}) {
   const { data: status, error } = useLoad<GarminStatus>("/garmin");
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<ActivityCategory>("treadmill");
@@ -301,6 +301,7 @@ export function GarminImportOption() {
     request.current?.abort();
     setChosen(undefined);
     setOpen(false);
+    onClose();
   }
 
   const [offset,setOffset] = useState<number | null>(null);
@@ -313,6 +314,7 @@ export function GarminImportOption() {
     setLimits({treadmill:10,strength:10});
     setOffset(null);
     setOpen(true);
+    onOpen();
     await loadBlock(0);
   }
 
@@ -366,17 +368,25 @@ export function GarminImportOption() {
     </>;
   }
 
-  const enabled = status?.available && status.configured;
+  const expired = (status?.days_remaining ?? 0) < 0;
+  const enabled = status?.available && status.configured && !expired;
+  const tried = useRef(false);
+  useEffect(() => {
+    if (!status || tried.current) return;
+    tried.current = true;
+    if (enabled && automatic) void showActivities();
+  }, [status, enabled, automatic]);
   const matches = activities?.filter(activity=>activity.category===category);
   const visible = matches?.slice(0,limits[category]);
   const buffered = (matches?.length ?? 0) > limits[category];
   let hint = "Comprovant l’estat de Garmin Connect…";
   if (error || (status?.configured && !status.available)) hint = unavailable;
+  else if (expired) hint = "La clau ha caducat. Revisa-la a Dades d’usuari.";
   else if (status) hint = "Afegeix una clau a Dades d’usuari.";
 
   return (
     <div className="garmin-import-option">
-      <button type="button" disabled={!enabled} aria-describedby={enabled ? undefined : "garmin-import-hint"}
+      <button type="button" className={open ? "active" : ""} aria-pressed={open} disabled={!enabled} aria-describedby={enabled ? undefined : "garmin-import-hint"}
         onClick={showActivities}>
         <Watch size={18} aria-hidden="true" /> Importa de Garmin Connect
       </button>

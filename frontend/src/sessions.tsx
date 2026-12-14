@@ -1,6 +1,6 @@
 import { WorkoutActions } from "./workout-actions";
-import { useState } from "react";
-import { GarminDetail } from "./garmin-detail";
+import { lazy, Suspense, useState } from "react";
+
 import {
   Plus,
   CalendarDays,
@@ -16,6 +16,7 @@ import {
   api,
   dateFmt,
   fmt,
+  formatDuration,
   formatMetric,
   formatMetricValue,
   formatTarget,
@@ -123,12 +124,15 @@ export function WeightForm({
     </div>
   );
 }
+const GarminDetail = lazy(async () => ({default: (await import("./garmin-detail")).GarminDetail}));
+
 export function Home({ user, refresh }: { user: any; refresh: () => void }) {
   const { readOnly, athleteId } = useSport();
   const [weigh, setWeigh] = useState(false);
   const { data: entries, error } = useLoad<Entry[]>("/workouts");
-  const { data: stats, error: statsError } = useLoad<any>("/statistics");
+  const { data: summary, error: statsError } = useLoad<any>("/statistics");
   const last = entries?.[0];
+  const stats = summary?.treadmill;
   const evolution = stats?.evolution || [];
   return (
     <>
@@ -147,20 +151,17 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
       <ErrorBox
         text={statsError && `No s’han pogut carregar les estadístiques. ${statsError}`}
       />
+      <h2>Cinta · últims 90 dies</h2>
+      {stats && <p className="small muted">{dateFmt(stats.start)} – {dateFmt(stats.end)}</p>}
       <div className="dashboard-stats">
         <Stat
-          label="Sessions dels últims 90 dies"
+          label="Sessions de cinta"
           value={fmt(stats?.volume.sessions, 0)}
           note="Cada sessió forma part del teu recorregut."
         />
         <Stat
           label="Temps acumulat"
-          value={fmt(
-            stats?.volume.duration_s == null
-              ? null
-              : stats.volume.duration_s / 60,
-          )}
-          unit="min"
+          value={formatDuration(stats?.volume.duration_s)}
           note={`${stats?.volume.duration_s_coverage ?? 0} sessions amb durada`}
         />
         <Stat
@@ -194,7 +195,7 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
       </section>
       <div className="two-col">
         <Plot
-          title="Temps per sessió"
+          title="Cinta · temps per sessió"
           labels={evolution.map((d: any) => shortDate(d.date))}
           series={[
             {
@@ -209,7 +210,7 @@ export function Home({ user, refresh }: { user: any; refresh: () => void }) {
           note="Últims 90 dies. Els buits indiquen dades no registrades."
         />
         <Plot
-          title="Distància per sessió"
+          title="Cinta · distància per sessió"
           labels={evolution.map((d: any) => shortDate(d.date))}
           series={[
             {
@@ -331,12 +332,14 @@ export function PeriodFilters({
 export function History() {
   const { readOnly } = useSport();
   const [mode, setMode] = useState("list"),
+    [modality, setModality] = useState(""),
     [order, setOrder] = useState("desc"),
     [start, setStart] = useState(""),
     [end, setEnd] = useState(""),
     [month, setMonth] = useState(today().slice(0, 7)),
     [day, setDay] = useState("");
   const params = new URLSearchParams({ order });
+  if (modality) params.set("modality",modality);
   if (start) params.set("start", start);
   if (end) params.set("end", end);
   const { data: entries, error } = useLoad<Entry[]>("/workouts?" + params);
@@ -416,6 +419,11 @@ export function History() {
               Calendari
             </button>
           </div>
+          <label className="sport-filter">Modalitat
+            <select value={modality} onChange={event=>setModality(event.target.value)}>
+              <option value="">Tot</option><option value="treadmill">Cinta</option><option value="strength">Força</option>
+            </select>
+          </label>
           <div className="actions">
             <ExportMenu url="/export" label="Exporta-ho tot" />
             <ExportMenu
@@ -617,7 +625,7 @@ export function Detail({ identifier }: { identifier: string }) {
   const [image, setImage] = useState<{ id: string; name: string } | null>(null);
   if (error) return <ErrorBox text={error} />;
   if (!entry) return <Loading />;
-  if (entry.garmin_import || entry.fit_import) return <GarminDetail entry={entry} key={`${athleteId}-${identifier}`} identifier={identifier} />;
+  if (entry.garmin_import || entry.fit_import) return <Suspense fallback={<Loading/>}><GarminDetail entry={entry} key={`${athleteId}-${identifier}`} identifier={identifier} /></Suspense>;
   const d = entry.document;
   const category = (title: string, keys: string[]) => (
     <section className="panel detail-panel">
@@ -739,7 +747,7 @@ export function Detail({ identifier }: { identifier: string }) {
       </section>
       <section className="panel detail-panel">
         <h2>Freqüència cardíaca</h2>
-        <MetricRows keys={["hr_avg_bpm", "hr_max_bpm"]} entry={entry} />
+        <MetricRows keys={["hr_min_bpm","hr_avg_bpm","hr_max_bpm","resp_min_bpm","resp_avg_bpm","resp_max_bpm"]} entry={entry} />
         <h3>Recuperació cardíaca</h3>
         {d.resultado.recovery.length ? (
           d.resultado.recovery.map((r, i) => (

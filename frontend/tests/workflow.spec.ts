@@ -96,7 +96,8 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
   await expect(section.getByText("Clau caducada", { exact: true })).toBeVisible();
 
   await page.goto("/#/register");
-  await expect(importGarmin).toBeEnabled();
+  await expect(importGarmin).toBeDisabled();
+  await expect(page.getByText(/La clau ha caducat/)).toBeVisible();
   await expect(upload).toHaveAttribute("aria-pressed", "true");
   let activityRequests = 0;
   await page.route("**/api/garmin/activities", (route) => {
@@ -111,7 +112,8 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
       { id: "3", category: "treadmill", name: "Entrenamiento en cinta · Prova personalitzada", started_local: "2026-10-11T08:00:00", duration_s: 1800 },
     ] } });
   });
-  await importGarmin.click();
+  await page.route("**/api/garmin",route=>route.fulfill({json:savedStatus}));
+  await page.reload();
   const activities = page.getByRole("dialog", { name: "Activitats de Garmin Connect" });
   await expect(activities.getByRole("heading", { name: "Entrenament en cinta", exact: true })).toBeVisible();
   await expect(activities.getByRole("heading", { name: "Entrenamiento en cinta · Prova personalitzada", exact: true })).toBeVisible();
@@ -133,6 +135,7 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
   await activities.getByRole("tab", { name: "Força" }).click();
   expect(activityRequests).toBe(2);
   await activities.getByRole("button", { name: "Tanca" }).click();
+  await page.unroute("**/api/garmin");
   await page.goto("/#/profile");
   const remove = section.getByRole("button", { name: "Elimina la clau", exact: true });
   await remove.click();
@@ -202,8 +205,8 @@ test("regressions de revisió, comparació, trams i exportació", async ({ page,
   await page.goto("/#/stats");
   await page.getByLabel("Primera sessió").selectOption(first);
   await page.getByLabel("Segona sessió").selectOption(second);
-  const durationRow = page.getByRole("row", { name: /^Durada 30 min 25 min/ });
-  await expect(durationRow.getByRole("cell").last()).toHaveText("−5 min");
+  const durationRow = page.getByRole("row", { name: /^Durada 30 min 0 s 25 min 0 s/ });
+  await expect(durationRow.getByRole("cell").last()).toHaveText("−5 min 0 s");
 
   await page.goto("/#/workouts");
   await page.getByLabel("Des de", { exact: true }).fill("2026-10-01");
@@ -221,7 +224,9 @@ test("regressions de revisió, comparació, trams i exportació", async ({ page,
   const filtered = page.locator(".export-menu").filter({ hasText: "Exporta el filtre actual" });
   const jsonExport = filtered.getByRole("link", { name: "JSON", exact: true });
   await page.getByLabel("Mes", { exact: true }).fill("2026-10");
+  await page.getByLabel("Modalitat").selectOption("treadmill");
   await filtered.locator("summary").click();
+  await expect(jsonExport).toHaveAttribute("href", /modality=treadmill/);
   await expect(jsonExport).toHaveAttribute("href", /start=2026-10-01&end=2026-10-31.*format=json/);
   await page.getByRole("button", { name: /15 d’octubre.*sessions/ }).click();
   await expect(jsonExport).toHaveAttribute("href", /day=2026-10-15.*format=json/);
@@ -291,7 +296,8 @@ test("flux complet: perfil, imports, historial, correccions, pes i exportacions"
   await page.getByRole("button", { name: "Tanca la captura" }).click();
   await page.getByText("Accions", {exact:true}).click();
   await page.getByRole("link", { name: "Edita l’entrenament" }).click();
-  await page.getByLabel("Durada (s)", { exact: true }).fill("1900");
+  await page.getByLabel("Durada (min)", { exact: true }).fill("31");
+  await page.getByLabel("Durada (s)", { exact: true }).fill("40");
   await page.getByRole("button", { name: "Previsualitza la sessió" }).click();
   await expect(
     page.getByRole("heading", { name: "Canvis respecte de la sessió desada" }),
@@ -324,8 +330,14 @@ test("flux complet: perfil, imports, historial, correccions, pes i exportacions"
     .getByRole("button", { name: "Introdueix les dades manualment" })
     .click();
   await page.getByLabel("Data de l’entrenament").fill("2026-11-25");
-  await page.getByLabel("Durada (s)", { exact: true }).fill("1200");
-  await page.getByLabel("Distància (m)", { exact: true }).fill("1500");
+  await page.getByLabel("Modalitat").selectOption("strength");
+  await expect(page.getByLabel("Distància (km)")).toHaveCount(0);
+  await page.getByLabel("Modalitat").selectOption("treadmill");
+  await page.getByLabel("Durada (min)", { exact: true }).fill("20");
+  await page.getByLabel("Distància (km)", { exact: true }).fill("1.5");
+  await page.getByText("Ritme i moviment",{exact:true}).click();
+  await page.getByLabel("Ritme mitjà (min)",{exact:true}).fill("8");
+  await page.getByLabel("Ritme mitjà (s)",{exact:true}).fill("0");
   await page.getByRole("button", { name: "Previsualitza la sessió" }).click();
   await page.getByRole("button", { name: "Confirma i desa" }).click();
   await expect(
@@ -461,8 +473,6 @@ test("confirma, reprèn i consulta una importació de Garmin", async ({ page }) 
     json: { ...table, page: 2, rows: [{ "135": 21 }] },
   }));
   await page.goto("/#/register");
-  const open = page.getByRole("button", { name: "Importa de Garmin Connect" });
-  await open.click();
   const choice = page.getByRole("button", { name: /Entrenament en cinta/ });
   await choice.click();
   const confirmation = page.getByRole("dialog", { name: "Importa l’activitat de Garmin" });
@@ -514,6 +524,5 @@ test("confirma, reprèn i consulta una importació de Garmin", async ({ page }) 
   await expect(page.getByRole("link", { name: "CSV · Definicions dels missatges FIT" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await page.goto("/#/register");
-  await open.click();
   await expect(page.getByText(/Cap activitat recent de cinta/)).toBeVisible();
 });

@@ -1,9 +1,9 @@
 import { WorkoutActions } from "./workout-actions";
 import { useMemo, useState } from "react";
 import { Activity, CalendarClock, ChevronLeft, Database,
-  Gauge, HeartPulse, Layers, LayoutDashboard, Settings2, Timer, Wind, Zap } from "lucide-react";
+  Gauge, HeartPulse, Layers, LayoutDashboard, Settings2, Route, Wind, Zap } from "lucide-react";
 import { activityDuration, activityName, type GarminActivity } from "./garmin";
-import { dateFmt, fmt, formatMetric, formatTarget, labels, metrics, type Entry } from "./data";
+import { dateFmt, fmt, formatMetric, formatMetricValue, formatTarget, labels, metrics, type Entry } from "./data";
 import { Assessment, ErrorBox, Heading, Loading, useLoad } from "./ui";
 
 import { MetricTile } from "./workout-metrics";
@@ -73,6 +73,7 @@ export function GarminDetail({ identifier, entry }: { identifier: string; entry:
   const summaryKeys = treadmill
     ? ["duration_s", "distance_m", "hr_avg_bpm", "speed_avg_kmh", "speed_max_kmh", "hr_max_bpm"]
     : ["duration_s", "calories_kcal", "hr_avg_bpm", "hr_max_bpm"];
+  summaryKeys.push(...["hr_min_bpm","resp_avg_bpm"].filter(k=>data.summary[k]!=null));
   const manual = "Distància de la cinta introduïda manualment al rellotge";
   const movement = <section className="panel movement-summary">
     <h3><Gauge size={20}/> Classificació del moviment</h3>
@@ -113,7 +114,7 @@ export function GarminDetail({ identifier, entry }: { identifier: string; entry:
       {plan && <section className="panel detail-panel">
         <h2>Objectius</h2><h3>{plan.objective}</h3><p>{plan.description}</p><p>{plan.instructions}</p>
         {Object.entries(plan.targets).map(([key,target])=>target && <div className={"specific "+entry.comparisons[key]?.status} key={key}>
-          {metrics[key][0]} · {formatTarget(key,target)} · Resultat {formatMetric(entry.document,key)} · {entry.comparisons[key]?.label}</div>)}
+          {metrics[key][0]} · {formatTarget(key,target)} · Resultat {entry.comparisons[key]?.value != null ? formatMetricValue(key,entry.comparisons[key].value,true) : formatMetric(entry.document,key)} · {entry.comparisons[key]?.label}</div>)}
         {plan.segments.map(segment=><p key={segment.id}>{segment.id} · {labels[segment.activity]} · {segment.description}
           {Object.entries(segment.targets).map(([key,target])=>target && <span key={key}> · {metrics[key][0]} {formatTarget(key,target)}</span>)}</p>)}
       </section>}
@@ -133,8 +134,8 @@ export function GarminDetail({ identifier, entry }: { identifier: string; entry:
       {sections.map(([category, title, Icon]) => <section key={category} className="garmin-data-category">
         <h2 tabIndex={-1} id={"data-" + category}><Icon size={21}/>{title}</h2>
         {category === "session" && treadmill && <dl className="garmin-metrics">
-          <MetricTile name="distance_m" value={data.summary.distance_m?.value} note={data.manual_distance ? manual : "Total de la sessió"}/>
-          <div className="metric-tile tone-distance"><dt><Timer size={18}/> Distància a les mostres</dt>
+          <MetricTile name="distance_m" value={data.summary.distance_m?.value} note={data.manual_distance ? manual : local ? "Total de la sessió FIT" : "Total de Garmin Connect"}/>
+          <div className="metric-tile tone-distance"><dt><Route size={18}/> Distància acumulada segons el rellotge</dt>
             <dd>{fmt(data.sample_distance, 2)} <small>m</small></dd><dd className="metric-note">Últim valor de record.distance</dd></div>
         </dl>}
         {category === "heart" && heart}

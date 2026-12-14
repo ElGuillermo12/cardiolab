@@ -1,7 +1,7 @@
 import { MetricTile } from "./workout-metrics";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Download, Footprints, Dumbbell, Mountain, FileQuestion } from "lucide-react";
+import { Download, Route, Footprints, Dumbbell, Mountain, FileQuestion } from "lucide-react";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -20,7 +20,8 @@ import {
   ApiError,
   dateFmt,
   fmt,
-  formatMetric,
+  formatDuration,
+  formatMetric, formatMetricValue,
   formatTarget,
   go,
   labels,
@@ -157,6 +158,11 @@ export function ExportMenu({
     </details>
   );
 }
+function DistanceIcon() {
+  return <Route className="tone-distance" aria-hidden="true" size={18}
+    style={{color:"var(--tone)",verticalAlign:"middle",marginRight:6}}/>;
+}
+
 export function Stat({
   label,
   value,
@@ -170,7 +176,7 @@ export function Stat({
 }) {
   return (
     <div className="stat panel">
-      <p className="muted">{label}</p>
+      <p className="muted">{unit==="km" && <DistanceIcon/>}{label}</p>
       <div className="stat-value">
         {value} <span>{unit}</span>
       </div>
@@ -245,7 +251,7 @@ export function SessionCard({ entry }: { entry: Entry }) {
                     key={key}
                   >
                     <span>
-                      {metrics[key][0]} · {formatMetric(d, key)}
+                      {metrics[key][0]} · {c?.value != null ? formatMetricValue(key,c.value,true) : formatMetric(d, key)}
                     </span>
                     <small>{c?.label || "No registrat"}</small>
                   </div>
@@ -280,14 +286,28 @@ export function Plot({
   unit?: string;
   note?: string;
 }) {
+  const time = unit==="min" || unit==="min/km";
+  const display = (v:number|null) => v==null ? "No registrat" : time
+    ? formatDuration(v*60)+(unit==="min/km"?"/km":"") : fmt(v)+" "+unit;
+  const distance = unit==="km";
+  const [green,setGreen] = useState("#18764a");
+  useEffect(()=>{
+    if(!distance) return;
+    const root=document.documentElement;
+    const refresh=()=>setGreen(root.dataset.theme==="dark"?"#55c98a":"#18764a");
+    const observer=new MutationObserver(refresh);
+    observer.observe(root,{attributes:true,attributeFilter:["data-theme"]});
+    refresh();
+    return ()=>observer.disconnect();
+  },[distance]);
   const colors = ["#6366f1", "#13a38b", "#e78e44"];
   const data = {
     labels: xs,
     datasets: series.map((s, i) => ({
       ...s,
       data: xValues ? s.data.map((y, j) => ({ x: xValues[j], y })) : s.data,
-      borderColor: s.color || colors[i % 3],
-      backgroundColor: (s.color || colors[i % 3]) + (bar ? "bb" : "19"),
+      borderColor: distance && series.length===1 ? green : s.color || colors[i % 3],
+      backgroundColor: (distance && series.length===1 ? green : s.color || colors[i % 3]) + (bar ? "bb" : "19"),
       borderWidth: 2.5,
       pointRadius: 3,
       pointHoverRadius: 6,
@@ -309,7 +329,7 @@ export function Plot({
       },
       tooltip: {
         callbacks: {
-          label: (c: any) => `${c.dataset.label}: ${fmt(c.parsed.y)} ${unit}`,
+          label: (c: any) => `${c.dataset.label}: ${display(c.parsed.y)}`,
         },
       },
     },
@@ -331,8 +351,8 @@ export function Plot({
       y: {
         beginAtZero: bar,
         grid: { color: "#8290a51c" },
-        ticks: { color: "#8290a5" },
-        title: { display: !!unit, text: unit, color: "#8290a5" },
+        ticks: { color: "#8290a5", ...(time ? {callback:display, maxTicksLimit:5} : {}) },
+        title: { display: !!unit && !time, text: unit, color: "#8290a5" },
       },
     },
     onClick: (_: any, elements: any[]) => {
@@ -341,7 +361,7 @@ export function Plot({
   };
   return (
     <section className="panel chart-panel">
-      <h3>{title}</h3>
+      <h3>{distance && <DistanceIcon/>}{title}</h3>
       {xs.length && series.some((s) => s.data.some((v) => v !== null)) ? (
         <div
           className="chart"
@@ -370,7 +390,7 @@ export function Plot({
                 {series.map((s) => (
                   <th key={s.label}>
                     {s.label}
-                    {unit && ` (${unit})`}
+                    {!time && unit && ` (${unit})`}
                   </th>
                 ))}
               </tr>
@@ -391,7 +411,7 @@ export function Plot({
                     )}
                   </th>
                   {series.map((s) => (
-                    <td key={s.label}>{fmt(s.data[i])}</td>
+                    <td key={s.label}>{time ? display(s.data[i]) : fmt(s.data[i])}</td>
                   ))}
                 </tr>
               ))}

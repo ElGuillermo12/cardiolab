@@ -299,7 +299,7 @@ test("convidat amb mostra de només lectura, baixa i recreació", async ({ page,
   await view.goto("/#/workouts/garmin-80002");
   await expect(view.getByRole("heading",{name:"Força de mostra"})).toBeVisible();
   await view.goto("/#/stats");
-  await expect(view.getByRole("heading",{name:/Força · 1 sessió/})).toBeVisible();
+  await expect(view.getByRole("heading",{name:/Força · 2 sessions/})).toBeVisible();
   expect(await view.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   const original = await (await view.request.get("/api/export")).json();
   const file = await (await view.request.get("/api/attachments/adjunt-de-mostra")).body();

@@ -22,6 +22,8 @@ La importació desa la sessió a l’espai de l’esportista autenticat. Els ide
 
 ## Pla i objectius
 
+El formulari converteix hores, minuts i segons en segons (3.600 × hores + 60 × minuts + segons), quilòmetres en metres (× 1.000) i ritme en segons/km (60 × minuts + segons). Per exemple, 1 h 2 min 3 s, 2,5 km i 6 min 15 s/km corresponen a `3723`, `2500` i `375` per a `duration_s`, `distance_m` i `pace_avg_s_km`. Els límits dels objectius i les diferències segueixen aquestes mateixes unitats normalitzades. Usa números JSON amb punt decimal, sense afegir ni símbols ni unitats. Un zero dins del rang és una dada. Omet la mètrica desconeguda. La mínima no pot superar la mitjana ni la màxima, i la mitjana no pot superar la màxima quan consten.
+
 El pla és opcional per a totes les modalitats i fonts. Per afegir-ne un a una sessió existent, obre **Accions → Objectius en JSON**. Enganxa només l’objecte següent, sense embolcall. En importar una sessió JSON sencera posa aquest mateix objecte a `plan`.
 
 ```json
@@ -43,7 +45,7 @@ El pla és opcional per a totes les modalitats i fonts. Per afegir-ne un a una s
 
 Per programar un marge de ±60 s sobre 1.800 s, utilitza el rang inclusiu de l’exemple. Els valors són nombres en les unitats de la taula inferior. Omet objectius desconeguts. No afegeixis claus lliures. El títol admet fins a 4.000 caràcters, la descripció i les instruccions fins a 8.000 cadascuna. Es permeten fins a 500 trams amb ID únic d’1 a 100 caràcters. Tots els camps del pla són opcionals.
 
-`PUT /api/workouts/{id}/plan` rep `{"revision":1,"plan":{"objective":"Cursa suau"}}`. Utilitza la revisió llegida al detall, la sessió de l’esportista i la capçalera CSRF. Substitueix tot el pla. Un camp buit a la interfície envia `plan: null`. Si hi ha trams realitzats amb `planned_id`, cal mantenir els identificadors referenciats. Una revisió antiga dona 409. Les comparacions de sessió utilitzen verd per a objectiu assolit, vermell per a fora del límit i gris per a lectura absent o neutra. Els trams sense correspondència explícita queden sense associar.
+`PUT /api/workouts/{id}/plan` rep `{"revision":1,"plan":{"objective":"Cursa suau"}}`. Utilitza la revisió llegida al detall, la sessió de l’esportista i la capçalera CSRF. Substitueix tot el pla. Un camp buit a la interfície envia `plan: null`. Si hi ha trams realitzats amb `planned_id`, cal mantenir els identificadors referenciats. Una revisió antiga dona 409. Un pla invàlid dona 422. Només s’escriuen el pla i la revisió. Si una importació antiga conté la mètrica només a l’arxiu, la comparació la llegeix sense modificar el resultat. A la resposta de consulta, `comparisons[clau].value` és el valor comparat o `null`. Sense objectius, `comparisons` és buit. Les comparacions de sessió utilitzen verd per a objectiu assolit, vermell per a fora del límit i gris per a lectura absent o neutra. Els trams sense correspondència explícita queden sense associar.
 
 `plan` té `objective`, `description`, `instructions`, `targets` i `segments`. Els tres textos són opcionals. `targets` indexa objectius per clau de mètrica:
 
@@ -84,7 +86,8 @@ Zero és un valor. `null` significa desconegut. No es calculen desnivell ni tram
 | duration_s | segons | 0–86400 |
 | distance_m | metres | 0–500000 |
 | calories_kcal | kcal estimades | 0–20000 |
-| hr_avg_bpm, hr_max_bpm | bpm | 20–260 |
+| hr_min_bpm, hr_avg_bpm, hr_max_bpm | batecs/min (mínima, mitjana i màxima) | 20–260 |
+| resp_min_bpm, resp_avg_bpm, resp_max_bpm | respiracions/min (mínima, mitjana i màxima) | 0–200 |
 | speed_avg_kmh, speed_max_kmh | km/h | 0–60 |
 | pace_avg_s_km, pace_best_s_km | segons/km | 0–7200 |
 | incline_max_pct | % cinta | −30–50 |
