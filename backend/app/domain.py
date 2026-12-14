@@ -18,6 +18,8 @@ METRICS = {
     "pace_best_s_km": ("Millor ritme", "s/km", 0, 7200),
     "incline_max_pct": ("Pendent màxim de cinta", "%", -30, 50),
     "elevation_gain_m": ("Desnivell positiu", "m", 0, 20000),
+    "power_avg_w": ("Potència mitjana", "W", 0, 5000),
+    "power_max_w": ("Potència màxima", "W", 0, 5000),
     "cadence_spm": ("Cadència", "passos/min", 0, 300),
     "stride_m": ("Longitud de passa", "m", 0, 5),
     "vertical_oscillation_cm": ("Oscil·lació vertical", "cm", 0, 30),
@@ -27,7 +29,7 @@ METRICS = {
     "anaerobic_effect": ("Efecte anaeròbic", "", 0, 5),
     "recovery_s": ("Temps de recuperació estimat", "s", 0, 604800),
 }
-Source = Literal["garmin", "treadmill", "user", "calculated", "unknown"]
+Source = Literal["garmin", "fit", "treadmill", "user", "calculated", "unknown"]
 
 
 class Model(BaseModel):
@@ -81,9 +83,9 @@ def validate_metrics(metrics):
         if any(not lo <= m.value <= hi for m in readings):
             raise ValueError(f"{METRICS[key][0]}: valor fora de rang.")
         priority = (
-            ["treadmill", "garmin", "user", "calculated", "unknown"]
+            ["treadmill", "garmin", "fit", "user", "calculated", "unknown"]
             if key == "incline_max_pct"
-            else ["garmin", "treadmill", "user", "calculated", "unknown"]
+            else ["garmin", "fit", "treadmill", "user", "calculated", "unknown"]
         )
         readings.sort(key=lambda m: priority.index(m.source))
         chosen = readings.pop(0)

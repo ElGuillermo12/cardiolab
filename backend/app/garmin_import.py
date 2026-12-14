@@ -3,22 +3,25 @@
 import base64
 import csv
 import gzip
+import hashlib
 import io
 import json
 import re
 import zipfile
 from contextlib import closing
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+from pydantic import Field, ValidationError
 from http.client import HTTPException, HTTPSConnection
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, Query, Response, UploadFile
 from sqlalchemy import select
 
 from . import garmin
 from .db import GarminCredential, GarminImport, SessionLocal, Training
-from .domain import METRICS, Model, Workout
+from .domain import METRICS, Model, Workout, Plan
 from .garmin_fit import decode_fit
-from .garmin_view import category_index, export_summary, field_category, overview, tables
+from .garmin_view import fit_rows, category_index, export_summary, field_category, overview, tables
 from .security import Auth, fail, sport_target
 
 router = APIRouter()
@@ -28,6 +31,7 @@ FIT_LIMIT = 8 * 1024 * 1024
 
 class ImportOptions(Model):
     manual_distance: bool = False
+    offset: int = Field(0, ge=0)
 
 
 def source_failure(source):
@@ -90,36 +94,68 @@ def summary_doc(activity, data):
     start = activity["started_local"]
     if not start or date.fromisoformat(start[:10]) > date.today():
         fail(422, "Garmin no ha retornat una data d’inici vàlida.")
-    readings = overview(data)["summary"]
+    readings = overview(data, include_charts=False)["summary"]
     metrics = {}
     for key, reading in readings.items():
         low, high = METRICS[key][2:]
         if low <= reading["value"] <= high:
             metrics[key] = {
-                "value": reading["value"], "source": "garmin",
+                "value": reading["value"], "source": "fit" if data.get("origin") == "fit" else "garmin",
                 "kind": "estimated" if key in {"calories_kcal", "speed_avg_kmh", "speed_max_kmh"} else "observed",
             }
+    local = data.get("origin") == "fit"
     return Workout(
-        id=f"garmin-{activity['id']}", garmin_id=activity["id"],
-        local_date=start[:10], local_time=start[11:19], date_source="Garmin Connect",
+        id=activity["id"] if local else f"garmin-{activity['id']}", garmin_id=None if local else activity["id"],
+        local_date=start[:10], local_time=start[11:19], date_source="Fitxer FIT" if local else "Garmin Connect",
         modality=activity["category"], resultado={"metrics": metrics},
     ).model_dump(mode="json")
 
 
 @router.post("/api/garmin/activities/{garmin_id}/import", summary="Importa una activitat de Garmin Connect")
 def import_activity(garmin_id: str, options: ImportOptions, auth: Auth):
+    return sync_activity(garmin_id, options, auth)
+
+
+@router.post("/api/workouts/{identifier}/refresh")
+def refresh_activity(identifier: str, revision: int, auth: Auth):
+    with SessionLocal() as db:
+        account = garmin.athlete_account(db, auth)
+        row = db.get(Training, (account.space_id, identifier))
+        stored = db.get(GarminImport, (account.space_id, identifier))
+        if not row or not stored or not row.garmin_id:
+            fail(404, "La sessió no prové de Garmin Connect.")
+        if revision != row.revision:
+            fail(409, "La sessió ha canviat. Recarrega-la.")
+        old = json.loads(gzip.decompress(stored.archive))
+        options = ImportOptions(manual_distance=old["manual_distance"])
+        activity_id = row.garmin_id
+        fingerprint = hashlib.sha256(stored.archive).digest()
+    return sync_activity(activity_id, options, auth, revision, fingerprint)
+
+
+def sync_activity(garmin_id, options, auth, revision=None, fingerprint=None):
     if not re.fullmatch(r"[1-9][0-9]{0,18}", garmin_id):
         fail(422, "L’identificador de Garmin no és vàlid.")
     with SessionLocal() as db:
         account = garmin.athlete_account(db, auth)
         row = selected_workout(db, account.space_id, garmin_id)
-        if row:
+        if row and revision is None:
             return existing_import(db, row)
     key, encrypted = garmin.read_key(auth)
     token = garmin.exchange(key)
-    rows = garmin.fetch_activities(token)
-    listing = next((row for row in rows if type(row.get("activityId")) is int
-                    and str(row["activityId"]) == garmin_id), None)
+    offset = options.offset
+    seen = set()
+    while True:
+        rows = garmin.fetch_activities(token, offset) if offset else garmin.fetch_activities(token)
+        listing = next((row for row in rows if type(row.get("activityId")) is int
+                        and str(row["activityId"]) == garmin_id), None)
+        if listing or len(rows) < 30:
+            break
+        marker = str(rows[0].get("activityId"))
+        if marker in seen or len(seen) >= 100:
+            fail(503, "No s’ha pogut localitzar l’activitat al llistat de Garmin.")
+        seen.add(marker)
+        offset += len(rows)
     supported = garmin.activity_summaries([listing]) if listing is not None else []
     if not supported:
         fail(404, "L’activitat no és al llistat recent de Cinta o Força de Garmin.")
@@ -127,13 +163,16 @@ def import_activity(garmin_id: str, options: ImportOptions, auth: Auth):
 
     endpoint = f"/activity-service/activity/{garmin_id}"
     detail, detail_original = fetch_json(endpoint, token, "el detall JSON", dict)
-    if str(detail.get("activityId")) != garmin_id:
+    if str(detail.get("activityId")) != garmin_id or not isinstance(detail.get("summaryDTO"), dict):
         source_failure("el detall JSON")
     linked, linked_original = fetch_json(endpoint + "/workouts", token, "els entrenaments vinculats", list)
     content = fetch_source(f"/download-service/files/activity/{garmin_id}", token, "el fitxer FIT original", FIT_LIMIT)
     original = original_fit(content)
     try:
         decoded = decode_fit(original)
+        if not any(group["rows"] and group["name"] in ("record", "session")
+                   for group in decoded["messages"].values()):
+            raise ValueError("FIT sense sessió ni mostres")
     except ValueError:
         fail(502, "No s’ha pogut descodificar el FIT original. Torna a provar la importació.")
     data = {
@@ -163,11 +202,23 @@ def import_activity(garmin_id: str, options: ImportOptions, auth: Auth):
     with SessionLocal.begin() as db:
         account = garmin.athlete_account(db, auth, lock=True)
         row = selected_workout(db, account.space_id, garmin_id)
-        if row:
+        if row and revision is None:
             return existing_import(db, row)
         credential = db.get(GarminCredential, account.id)
         if not credential or credential.encrypted_key != encrypted:
             fail(409, "La clau de Garmin ha canviat durant la importació.")
+        if revision is not None:
+            stored = db.get(GarminImport, (account.space_id, doc["id"]))
+            if (not row or not stored or row.revision != revision or row.id != doc["id"]
+                    or hashlib.sha256(stored.archive).digest() != fingerprint):
+                fail(409, "La sessió ha canviat. Recarrega-la abans d’actualitzar.")
+            doc["plan"] = row.document.get("plan")
+            doc["resultado"]["assessment"] = row.document["resultado"].get("assessment")
+            row.document = doc
+            row.local_date = date.fromisoformat(doc["local_date"])
+            row.revision += 1
+            stored.archive, stored.fit = archive, original
+            return {"id": row.id}
         if db.get(Training, (account.space_id, doc["id"])):
             fail(409, "Ja hi ha una sessió amb aquest identificador a CardioLab.")
         db.add(Training(space_id=account.space_id, id=doc["id"], garmin_id=garmin_id,
@@ -183,13 +234,17 @@ def load_import(auth, athlete_id, identifier):
         row = db.get(GarminImport, (space.id, identifier))
         if not row:
             fail(404, "Aquest entrenament no té una importació de Garmin Connect.")
-        return json.loads(gzip.decompress(row.archive)), row.fit
+        data = json.loads(gzip.decompress(row.archive))
+        training = db.get(Training, (space.id, identifier))
+        data["workout"] = training.document
+        data.setdefault("origin", "garmin")
+        return data, row.fit
 
 
 @router.get("/api/workouts/{identifier}/garmin", summary="Consulta gràfics i taules de Garmin")
 def data_view(identifier: str, auth: Auth, athlete_id: int | None = None):
     data, _ = load_import(auth, athlete_id, identifier)
-    return {**overview(data), "tables": [table_view(item, 1) for item in tables(data)]}
+    return {**overview(data), "origin": data["origin"], "tables": [table_view(item, 1) for item in tables(data)]}
 
 
 def table_view(table, page):
@@ -266,3 +321,85 @@ def csv_bytes(item):
     for number, row in enumerate(item["rows"], 1):
         writer.writerow([number, *(json_cell(row[name]) if name in row else "" for name in fields)])
     return stream.getvalue().encode("utf-8-sig")
+
+
+class PlanChange(Model):
+    revision: int
+    plan: Plan | None
+
+
+@router.put("/api/workouts/{identifier}/plan")
+def replace_plan(identifier: str, change: PlanChange, auth: Auth):
+    with SessionLocal.begin() as db:
+        _, space = sport_target(db, auth, write=True)
+        row = db.get(Training, (space.id, identifier))
+        if not row:
+            fail(404, "No s’ha trobat la sessió.")
+        if row.revision != change.revision:
+            fail(409, "La sessió ha canviat. Recarrega-la.")
+        document = row.document
+        stored = db.get(GarminImport, (space.id, identifier))
+        if stored:
+            # Els arxius anteriors poden tenir mètriques encara no normalitzades.
+            data = json.loads(gzip.decompress(stored.archive))
+            normalized = summary_doc(data["activity"], data)["resultado"]["metrics"]
+            document = {**document, "resultado": {**document["resultado"],
+                        "metrics": {**normalized, **document["resultado"]["metrics"]}}}
+        try:
+            row.document = Workout.model_validate({**document, "plan": change.plan}).model_dump(mode="json")
+        except ValidationError:
+            fail(422, "Revisa els identificadors dels trams i els objectius del pla.")
+        row.revision += 1
+        return {"revision": row.revision}
+
+
+def save_archive(db, space_id, data, original):
+    doc = summary_doc(data["activity"], data)
+    archive = gzip.compress(json_cell(data).encode(), mtime=0)
+    if len(archive) + len(original) > 12 * 1024 * 1024:
+        fail(413, "El fitxer supera la mida admesa.")
+    db.add(Training(space_id=space_id, id=doc["id"], garmin_id=doc["garmin_id"],
+                    document=doc, local_date=date.fromisoformat(doc["local_date"])))
+    db.flush()
+    db.add(GarminImport(space_id=space_id, training_id=doc["id"], archive=archive, fit=original))
+    return {"id": doc["id"]}
+
+
+@router.post("/api/import-fit")
+def import_fit(file: UploadFile, auth: Auth):
+    with SessionLocal() as db:
+        sport_target(db, auth, write=True)
+    original = file.file.read(FIT_LIMIT + 1)
+    if len(original) > FIT_LIMIT:
+        fail(413, "El FIT supera els 8 MiB.")
+    identifier = "fit-" + hashlib.sha256(original).hexdigest()
+    try:
+        data = {"version": 1, "origin": "fit", "manual_distance": False,
+                "fit": decode_fit(original), "sources": {}}
+        sessions = fit_rows(data, "session")
+        if len(sessions) != 1:
+            fail(422, "Cal un FIT amb una sola sessió.")
+        session = sessions[0]
+        kind = session.get("sub_sport")
+        if kind == "strength_training":
+            category = "strength"
+        elif kind == "treadmill":
+            category = "treadmill"
+        elif session.get("sport") == "running":
+            category = "outdoor"
+        else:
+            fail(422, "El FIT no correspon a cinta, cursa o força.")
+        start = datetime.fromisoformat(session["start_time"]).astimezone(ZoneInfo("Europe/Madrid"))
+        data["activity"] = {"id": identifier, "category": category,
+                            "name": {"treadmill": "Entrenament en cinta", "strength": "Força",
+                                     "outdoor": "Cursa exterior"}[category],
+                            "started_local": start.replace(tzinfo=None).isoformat(timespec="seconds")}
+    except (ValueError, KeyError, TypeError, IndexError, OverflowError, AttributeError):
+        fail(422, "No s’ha pogut llegir el FIT. Comprova’n el format i la data.")
+    with SessionLocal.begin() as db:
+        _, space = sport_target(db, auth, write=True)
+        if db.get(Training, (space.id, identifier)):
+            if not db.get(GarminImport, (space.id, identifier)):
+                fail(409, "L’identificador ja existeix.")
+            return {"id": identifier}
+        return save_archive(db, space.id, data, original)

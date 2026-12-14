@@ -144,3 +144,45 @@ def statistics(docs, weights, start, end, today=None):
         "weights": w,
         "weight_change_kg": w[-1]["kg"] - w[0]["kg"] if len(w) > 1 else None,
     }
+
+
+def sport_evolution(docs, archives):
+    """Normalitza agregats sense barrejar la distància calibrada amb la de les mostres."""
+    import gzip
+    import json
+    from .garmin_view import overview, fit_rows, number
+
+    result = []
+    for doc in docs:
+        readings = doc["resultado"]["metrics"]
+        values = {k: v["value"] for k, v in readings.items() if v}
+        sources = {k: v["source"] for k, v in readings.items() if v}
+        point = {"id": doc["id"], "date": doc["local_date"], "modality": doc["modality"],
+                 "metrics": values, "sources": sources}
+        if doc["id"] in archives:
+            data = json.loads(gzip.decompress(archives[doc["id"]]))
+            view = overview(data, include_charts=False)
+            point["manual_distance"] = view["manual_distance"]
+            for key, reading in view["summary"].items():
+                values[key] = reading["value"]
+                sources[key] = reading["source"]
+            for zone in view["zones"]:
+                if zone["index"] is not None:
+                    values[f'zone_{zone["index"]}_s'] = zone["duration"]
+            splits = fit_rows(data, "split_summary")
+            for mode in ("walk", "run"):
+                kind = "rwd_" + mode
+                if kind in view["movement"]:
+                    values[mode + "_s"] = view["movement"][kind]["duration"]
+                distance = next((r.get("total_distance") for r in splits
+                                 if r.get("split_type") == kind and number(r.get("total_distance"))), None)
+                if distance is None:
+                    distance = next((r.get("distance") for r in data["sources"].get("detail", {}).get("splitSummaries") or []
+                                     if str(r.get("splitType")).lower() == kind), None)
+                if number(distance):
+                    values[mode + "_m"] = distance
+        if "pace_avg_s_km" not in values and values.get("speed_avg_kmh", 0) > 0:
+            values["pace_avg_s_km"] = 3600 / values["speed_avg_kmh"]
+            sources["pace_avg_s_km"] = "calculated"
+        result.append(point)
+    return result

@@ -42,6 +42,7 @@
           "default": "unknown",
           "enum": [
             "garmin",
+            "fit",
             "treadmill",
             "user",
             "calculated",
@@ -221,6 +222,7 @@
           "default": "unknown",
           "enum": [
             "garmin",
+            "fit",
             "treadmill",
             "user",
             "calculated",
@@ -306,6 +308,7 @@
           "default": "unknown",
           "enum": [
             "garmin",
+            "fit",
             "treadmill",
             "user",
             "calculated",
@@ -431,6 +434,7 @@
           "default": "unknown",
           "enum": [
             "garmin",
+            "fit",
             "treadmill",
             "user",
             "calculated",
@@ -500,6 +504,7 @@
           "default": "unknown",
           "enum": [
             "garmin",
+            "fit",
             "treadmill",
             "user",
             "calculated",
@@ -728,7 +733,8 @@
       "default": "treadmill",
       "enum": [
         "treadmill",
-        "outdoor"
+        "outdoor",
+        "strength"
       ],
       "title": "Modality",
       "type": "string"

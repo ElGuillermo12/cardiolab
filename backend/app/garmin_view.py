@@ -159,6 +159,15 @@ def fit_rows(data, name):
 
 def source_readings(listing, detail, session):
     keys = (
+        ("aerobic_effect", "aerobicTrainingEffect", "total_training_effect", 1),
+        ("anaerobic_effect", "anaerobicTrainingEffect", "total_anaerobic_training_effect", 1),
+        ("vertical_ratio_pct", None, "avg_vertical_ratio", 1),
+        ("power_avg_w", "averagePower", "avg_power", 1),
+        ("power_max_w", "maxPower", "max_power", 1),
+        ("cadence_spm", "averageRunningCadenceInStepsPerMinute", None, 1),
+        ("vertical_oscillation_cm", "verticalOscillation", "avg_vertical_oscillation", 1),
+        ("ground_contact_ms", "groundContactTime", "avg_stance_time", 1),
+        ("stride_m", "strideLength", "avg_step_length", 0.01),
         ("duration_s", "duration", "total_timer_time", 1),
         ("distance_m", "distance", "total_distance", 1),
         ("calories_kcal", "calories", "total_calories", 1),
@@ -169,13 +178,31 @@ def source_readings(listing, detail, session):
     )
     result = {}
     for metric, field, fit_field, factor in keys:
-        for source, name, obj in (("Detall JSON", "summaryDTO." + field, detail),
-                                  ("Llistat", field, listing), ("FIT", "session." + fit_field, session)):
+        for source, name, obj in (("Detall JSON", "summaryDTO." + (field or ""), detail),
+                                  ("Llistat", field, listing), ("FIT", "session." + (fit_field or ""), session)):
+            if not name or name.endswith("."):
+                continue
             value = obj.get(name.rsplit(".", 1)[-1])
+            if source != "FIT" and not number(value):
+                alternative = {"power_avg_w": "avgPower", "stride_m": "avgStrideLength",
+                               "ground_contact_ms": "avgGroundContactTime",
+                               "vertical_oscillation_cm": "avgVerticalOscillation",
+                               "cadence_spm": "averageRunCadence"}.get(metric)
+                if alternative:
+                    name = ("summaryDTO." if source == "Detall JSON" else "") + alternative
+                    value = obj.get(alternative)
+            if source == "FIT" and metric in ("speed_avg_kmh", "speed_max_kmh") and value is None:
+                name = name.replace("enhanced_", "")
+                value = session.get(name.split(".")[-1])
             if number(value):
+                if source == "FIT" and metric in ("vertical_oscillation_cm", "stride_m"):
+                    factor = 0.1 if metric == "vertical_oscillation_cm" else 0.001
+                    unit = "mm"
+                else:
+                    unit = "cm" if metric == "stride_m" else "m/s" if factor != 1 else METRICS[metric][1]
                 result[metric] = {"value": value * factor, "original": value,
                                   "unit": METRICS[metric][1],
-                                  "original_unit": "m/s" if factor != 1 else METRICS[metric][1],
+                                  "original_unit": unit,
                                   "calculation": "original * factor" if factor != 1 else None,
                                   "factor": factor, "source": source, "field": name}
                 break
@@ -217,13 +244,13 @@ def charts_for(records, start_time):
     return charts
 
 
-def overview(data):
-    listing = data["sources"]["listing"]
-    details = data["sources"]["detail"]
+def overview(data, include_charts=True):
+    listing = data["sources"].get("listing", {})
+    details = data["sources"].get("detail", {})
     detail = details.get("summaryDTO") or {}
     session = next(iter(fit_rows(data, "session")), {})
     records = fit_rows(data, "record")
-    charts = charts_for(records, session.get("start_time"))
+    charts = charts_for(records, session.get("start_time")) if include_charts else []
     summary = source_readings(listing, detail, session)
     zones = heart_zones(listing, fit_rows(data, "time_in_zone"), summary.get("duration_s", {}).get("value"))
     movement = {}
@@ -296,7 +323,7 @@ def heart_zones(listing, records, total):
 
 
 def export_summary(data):
-    view = overview(data)
+    view = overview(data, include_charts=False)
     activity = data["activity"]
     return {
         "activity_id": activity["id"], "type": activity["category"],

@@ -60,7 +60,7 @@ from .demo import ensure_demo
 from .files import validate_file, store_file, ROOT, MAX_FILE, MAX_TOTAL
 from .garmin import router as garmin_router
 from .garmin_import import router as garmin_import_router
-from .stats import statistics
+from .stats import statistics, sport_evolution
 
 
 class UploadRoute(APIRoute):
@@ -440,7 +440,7 @@ def upload_bytes(files):
 
 
 def doc_is_garmin_import(db, row):
-    return bool(row.garmin_id and db.scalar(select(GarminImport.training_id).where(
+    return bool(db.scalar(select(GarminImport.training_id).where(
         GarminImport.space_id == row.space_id, GarminImport.training_id == row.id,
     )))
 
@@ -475,7 +475,7 @@ def prepare(
             "L’identificador de Garmin ja existeix: es corregirà la sessió existent."
         )
     if existing and doc_is_garmin_import(db, existing):
-        fail(409, "La sessió importada directament de Garmin es consulta des del seu detall.")
+        fail(409, "Els resultats importats són de només lectura.")
     if expected_revision is not None and expected_revision != (
         existing.revision if existing else 0
     ):
@@ -735,6 +735,7 @@ LABELS = {
     "unfavorable": "Desfavorable",
     "neutral": "Sense valoració",
     "garmin": "Garmin",
+    "fit": "Fitxer FIT",
     "treadmill": "Cinta",
     "user": "Usuari",
     "calculated": "Càlcul",
@@ -847,7 +848,9 @@ def get_workout(identifier: str, auth: Auth, athlete_id: int | None = None):
         row = db.get(Training, (space.id, identifier))
         if not row:
             fail(404, "No s’ha trobat la sessió.")
-        return {**view(db, row), "garmin_import": doc_is_garmin_import(db, row)}
+        archived = doc_is_garmin_import(db, row)
+        return {**view(db, row), "garmin_import": archived and bool(row.garmin_id),
+                "fit_import": archived and not row.garmin_id}
 
 
 @app.get("/api/workouts/{identifier}/export", summary="Exporta una sessió")
@@ -932,9 +935,13 @@ def stats(
                 .order_by(Training.local_date, Training.id)
             )
         ]
-        return statistics(
-            docs, weight_history(db, space.id), start, end, today=reference
-        )
+        result = statistics(docs, weight_history(db, space.id), start, end, today=reference)
+        selected = [d for d in docs if start.isoformat() <= d["local_date"] <= end.isoformat()]
+        archives = dict(db.execute(select(GarminImport.training_id, GarminImport.archive)
+                        .where(GarminImport.space_id == space.id,
+                               GarminImport.training_id.in_([d["id"] for d in selected]))).all())
+        result["sport_evolution"] = sport_evolution(selected, archives)
+        return result
 
 
 @app.get("/api/metrics", summary="Consulta les mètriques i unitats del contracte")

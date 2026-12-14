@@ -81,7 +81,7 @@ def test_partial_retry_concurrent_and_offline(logged, upstream, caplog):
     failure = logged.post(action, json={})
     assert failure.status_code == 502 and "entrenaments vinculats" in failure.text
     with SessionLocal() as db:
-        assert db.scalar(select(func.count()).select_from(GarminImport)) == 0
+        assert db.scalar(select(func.count()).select_from(GarminImport).where(GarminImport.training_id == "garmin-4312")) == 0
         assert db.scalar(select(func.count()).select_from(Training).where(Training.garmin_id == "4312")) == 0
     assert len(logged.get(pending).json()["activities"]) == 1
     failing.clear()
@@ -90,7 +90,7 @@ def test_partial_retry_concurrent_and_offline(logged, upstream, caplog):
     assert [r.status_code for r in responses] == [200, 200]
     assert responses[0].json() == responses[1].json()
     with SessionLocal() as db:
-        assert db.scalar(select(func.count()).select_from(GarminImport)) == 1
+        assert db.scalar(select(func.count()).select_from(GarminImport).where(GarminImport.training_id == "garmin-4312")) == 1
         assert db.scalar(select(func.count()).select_from(Training).where(Training.garmin_id == "4312")) == 1
     detail = "/api/workouts/" + responses[0].json()["id"]
     path = detail + "/garmin"
@@ -185,3 +185,50 @@ def test_zones_use_total_duration_and_preserve_unclassified_time():
     assert zones[0]["lower"] == 90 and zones[0]["upper"] == 110
     assert zones[-1]["source"] == "CardioLab"
     assert "percent" not in heart_zones({"hrTimeInZone_1": 0}, [], 0)[0]
+
+
+def test_refresh_preserves_plan_and_rolls_back(logged, upstream, monkeypatch):
+    _, failing = upstream
+    path = "/api/workouts/garmin-4312"
+    assert logged.post("/api/garmin/activities/4312/import", json={}).status_code == 200
+    plan = {"targets": {"distance_m": {"kind": "min", "value": 35}}}
+    assert logged.put(path + "/plan", json={"revision": 1, "plan": plan}).status_code == 200
+    before = logged.get(path).json()
+    assert before["comparisons"]["distance_m"]["status"] == "unfavorable"
+    failing.add("/activity-service/activity/4312/workouts")
+    assert logged.post(path + "/refresh?revision=2").status_code == 502
+    assert logged.get(path).json() == before
+    failing.clear()
+    monkeypatch.setitem(DETAIL["summaryDTO"], "distance", 36)
+    assert logged.post(path + "/refresh?revision=2").status_code == 200
+    after = logged.get(path).json()
+    assert after["document"]["plan"] == before["document"]["plan"]
+    assert after["comparisons"]["distance_m"]["status"] == "favorable"
+    assert logged.post(path + "/refresh?revision=2").status_code == 409
+    assert logged.get(path + "/garmin/export").json()["workout"] == after["document"]
+    assert logged.post("/api/workouts/preview", data={"document": json.dumps(after["document"])}).status_code == 409
+
+
+@pytest.mark.parametrize("running", [True, False])
+def test_local_fit(logged, running):
+    from app.demo import example_fit
+    content = example_fit(1100000000, running)
+    response = logged.post("/api/import-fit", files={"file": ("sample.fit", content)})
+    assert response.status_code == 200, response.text
+    path = "/api/workouts/" + response.json()["id"]
+    entry = logged.get(path).json()
+    assert entry["fit_import"] and not entry["garmin_import"]
+    assert entry["document"]["modality"] == ("treadmill" if running else "strength")
+    assert entry["document"]["resultado"]["metrics"]["duration_s"]["source"] == "fit"
+    assert logged.get(path + "/garmin/export?format=fit").content == content
+    assert logged.get(path + "/garmin").json()["origin"] == "fit"
+    assert logged.post(path + "/refresh?revision=1").status_code == 404
+    assert logged.post("/api/import-fit", files={"file": ("bad.fit", b"bad")}).status_code == 422
+
+
+def test_pending_page_after_full_block(logged, upstream, monkeypatch):
+    monkeypatch.setattr(garmin, "fetch_activities", lambda token, offset=0:
+                        [LISTING] if offset else [{"activityId": i} for i in range(30)])
+    assert logged.get("/api/garmin/activities").json() == {"activities": [], "next_offset": 30}
+    page = logged.get("/api/garmin/activities?offset=30").json()
+    assert page["activities"][0]["id"] == "4312" and "next_offset" not in page
