@@ -10,6 +10,10 @@ METRICS = {
     "duration_s": ("Durada", "s", 0, 86400),
     "distance_m": ("Distància", "m", 0, 500000),
     "calories_kcal": ("Calories estimades", "kcal", 0, 20000),
+    "hr_min_bpm": ("FC mínima", "bpm", 20, 260),
+    "resp_avg_bpm": ("Respiració mitjana", "respiracions/min", 0, 200),
+    "resp_min_bpm": ("Respiració mínima", "respiracions/min", 0, 200),
+    "resp_max_bpm": ("Respiració màxima", "respiracions/min", 0, 200),
     "hr_avg_bpm": ("FC mitjana", "bpm", 20, 260),
     "hr_max_bpm": ("FC màxima", "bpm", 20, 260),
     "speed_avg_kmh": ("Velocitat mitjana", "km/h", 0, 60),
@@ -183,7 +187,12 @@ class Result(Model):
     def coherent(self):
         duration = self.metrics.get("duration_s")
         for avg, maximum in [
+            ("hr_min_bpm", "hr_avg_bpm"),
+            ("hr_min_bpm", "hr_max_bpm"),
             ("hr_avg_bpm", "hr_max_bpm"),
+            ("resp_min_bpm", "resp_avg_bpm"),
+            ("resp_min_bpm", "resp_max_bpm"),
+            ("resp_avg_bpm", "resp_max_bpm"),
             ("speed_avg_kmh", "speed_max_kmh"),
         ]:
             if (
@@ -191,7 +200,7 @@ class Result(Model):
                 and self.metrics.get(maximum)
                 and self.metrics[avg].value > self.metrics[maximum].value
             ):
-                raise ValueError("La mitjana no pot superar el màxim.")
+                raise ValueError("Revisa l’ordre del mínim, la mitjana i el màxim.")
         previous = 0
         for segment in self.segments:
             if segment.start_s < previous or (

@@ -232,3 +232,37 @@ def test_pending_page_after_full_block(logged, upstream, monkeypatch):
     assert logged.get("/api/garmin/activities").json() == {"activities": [], "next_offset": 30}
     page = logged.get("/api/garmin/activities?offset=30").json()
     assert page["activities"][0]["id"] == "4312" and "next_offset" not in page
+
+
+def test_cadence_fraction_and_gaps():
+    from app.garmin_view import charts_for, cadence_cycles
+    rows = [{"timestamp": f"2025-01-01T10:00:0{i}Z", **fields} for i, fields in enumerate([
+        {"cadence": 72, "fractional_cadence": .25}, {"cadence": 0}, {"fractional_cadence": .5},
+    ])]
+    curve = charts_for(rows, None)[0]
+    assert curve["unit"] == "passos/min"
+    assert curve["points"] == [[0, 144.5], [1, 0], [2, None]]
+    assert rows[0]["cadence"] == 72
+    assert cadence_cycles({"avg_cadence": 75, "avg_fractional_cadence": .125}, "avg_") == 75.125
+    assert not charts_for(rows, None, running=False)
+
+
+def test_plan_independent_and_filtered_export(logged):
+    from app.demo import example_fit
+    for i, running in enumerate([False, True, True]):
+        content = example_fit(1100000000 + 86400*i, running)
+        response = logged.post("/api/import-fit", files={"file": ("sample.fit", content)})
+        path = "/api/workouts/" + response.json()["id"]
+    original = logged.get(path).json()["document"]["resultado"]
+    assert logged.put(path + "/plan", json={"revision": 1, "plan": {"targets": {"bad": None}}}).status_code == 422
+    for revision, plan in enumerate([{"objective": "Primer"}, {"objective": "Segon"}, None], 1):
+        assert logged.put(path + "/plan", json={"revision": revision, "plan": plan}).status_code == 200
+        entry = logged.get(path).json()
+        assert entry["document"]["resultado"] == original and entry["comparisons"] == {}
+    params = {"modality": "treadmill", "order": "asc"}
+    items = logged.get("/api/workouts", params=params).json()
+    docs = logged.get("/api/export", params=params).json()["sessions"]
+    assert len(docs) == 2 and docs == [item["document"] for item in items]
+    assert docs[0]["local_date"] < docs[1]["local_date"]
+    assert len(logged.get("/api/workouts", params={**params, "day": docs[0]["local_date"]}).json()) == 1
+    assert logged.get("/api/workouts?modality=other").status_code == 422

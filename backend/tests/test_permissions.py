@@ -83,10 +83,13 @@ def sample_snapshot(client):
     statistics = client.get("/api/statistics").json()
     assert (
         profile["initialized"]
-        and len(workouts) == 5 and len(weights) == 3
+        and len(workouts) == 6 and len(weights) == 3
         and len(files) == 1
     )
-    assert statistics["volume"]["sessions"] == 5
+    assert statistics["volume"]["sessions"] == 6
+    assert statistics["treadmill"]["volume"]["sessions"] == 4
+    for kind in ("treadmill", "strength"):
+        assert {bool(w["document"]["plan"]) for w in workouts if w["document"]["modality"] == kind} == {True, False}
     attachment = client.get(f"/api/attachments/{files[0]}")
     assert attachment.status_code == 200
     return profile, workouts, weights, attachment.content

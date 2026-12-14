@@ -38,7 +38,7 @@ SERIES = (
     ("heart", "Respiració", "respiracions/min", ("enhanced_respiration_rate", "respiration_rate"), 1),
     ("movement", "Velocitat estimada", "km/h", ("enhanced_speed", "speed"), 3.6),
     ("movement", "Distància a les mostres", "m", ("distance",), 1),
-    ("movement", "Cadència", "cicles/min", ("cadence",), 1),
+    ("movement", "Cadència", "passos/min", ("cadence", "fractional_cadence"), 2),
     ("movement", "Longitud del pas", "cm", ("step_length",), 0.1),
     ("movement", "Contacte amb el terra", "ms", ("stance_time",), 1),
     ("movement", "Oscil·lació vertical", "cm", ("vertical_oscillation",), 0.1),
@@ -171,6 +171,10 @@ def source_readings(listing, detail, session):
         ("duration_s", "duration", "total_timer_time", 1),
         ("distance_m", "distance", "total_distance", 1),
         ("calories_kcal", "calories", "total_calories", 1),
+        ("hr_min_bpm", "minHR", "min_heart_rate", 1),
+        ("resp_avg_bpm", "averageRespirationRate", "enhanced_avg_respiration_rate", 1),
+        ("resp_min_bpm", "minRespirationRate", "enhanced_min_respiration_rate", 1),
+        ("resp_max_bpm", "maxRespirationRate", "enhanced_max_respiration_rate", 1),
         ("hr_avg_bpm", "averageHR", "avg_heart_rate", 1),
         ("hr_max_bpm", "maxHR", "max_heart_rate", 1),
         ("speed_avg_kmh", "averageSpeed", "enhanced_avg_speed", 3.6),
@@ -184,14 +188,14 @@ def source_readings(listing, detail, session):
                 continue
             value = obj.get(name.rsplit(".", 1)[-1])
             if source != "FIT" and not number(value):
-                alternative = {"power_avg_w": "avgPower", "stride_m": "avgStrideLength",
+                alternative = {"resp_avg_bpm": "avgRespirationRate", "power_avg_w": "avgPower", "stride_m": "avgStrideLength",
                                "ground_contact_ms": "avgGroundContactTime",
                                "vertical_oscillation_cm": "avgVerticalOscillation",
                                "cadence_spm": "averageRunCadence"}.get(metric)
                 if alternative:
                     name = ("summaryDTO." if source == "Detall JSON" else "") + alternative
                     value = obj.get(alternative)
-            if source == "FIT" and metric in ("speed_avg_kmh", "speed_max_kmh") and value is None:
+            if source == "FIT" and name.startswith("session.enhanced_") and value is None:
                 name = name.replace("enhanced_", "")
                 value = session.get(name.split(".")[-1])
             if number(value):
@@ -218,7 +222,15 @@ def utc_timestamp(value):
     return None
 
 
-def charts_for(records, start_time):
+def cadence_cycles(row, prefix=""):
+    whole = row.get(prefix + "cadence")
+    if not number(whole):
+        return None
+    fraction = row.get(prefix + "fractional_cadence")
+    return whole + (fraction if number(fraction) else 0)
+
+
+def charts_for(records, start_time, running=True):
     timed = [(timestamp, record) for record in records
              if (timestamp := utc_timestamp(record.get("timestamp"))) is not None]
     if not timed:
@@ -228,6 +240,8 @@ def charts_for(records, start_time):
         initial = timed[0][0]
     charts = []
     for category, title, unit, fields, factor in SERIES:
+        if title == "Cadència" and not running:
+            continue
         if not any(number(row.get(field)) for _, row in timed for field in fields):
             continue
         points = []
@@ -236,7 +250,7 @@ def charts_for(records, start_time):
             second = timestamp - initial
             if last is not None and second - last > 2:
                 points.append([last + 1, None])
-            value = next((row[field] for field in fields if number(row.get(field))), None)
+            value = cadence_cycles(row) if title == "Cadència" else next((row[field] for field in fields if number(row.get(field))), None)
             points.append([second, None if value is None else value * factor])
             last = second
         charts.append({"category": category, "title": title, "unit": unit, "fields": fields,
@@ -250,8 +264,17 @@ def overview(data, include_charts=True):
     detail = details.get("summaryDTO") or {}
     session = next(iter(fit_rows(data, "session")), {})
     records = fit_rows(data, "record")
-    charts = charts_for(records, session.get("start_time")) if include_charts else []
+    running = data["activity"]["category"] in ("treadmill", "outdoor")
+    charts = charts_for(records, session.get("start_time"), running) if include_charts else []
     summary = source_readings(listing, detail, session)
+    cycles = cadence_cycles(session, "avg_")
+    if running and cycles is not None and "cadence_spm" not in summary:
+        summary["cadence_spm"] = {
+            "value": 2 * cycles, "unit": "passos/min", "source": "FIT",
+            "field": "session.avg_cadence", "original": session["avg_cadence"],
+            "fraction": session.get("avg_fractional_cadence"), "original_unit": "rpm",
+            "factor": 2, "calculation": "2 * (original + (fraction ?? 0))",
+        }
     zones = heart_zones(listing, fit_rows(data, "time_in_zone"), summary.get("duration_s", {}).get("value"))
     movement = {}
     for row in fit_rows(data, "split_summary"):

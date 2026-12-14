@@ -164,7 +164,7 @@ def example_fit(start, running):
 def add_examples(db, space_id):
     from .garmin_fit import decode_fit
     from .garmin_import import save_archive, json_cell
-    for i, category in enumerate(("treadmill", "strength"), 1):
+    for i, category in enumerate(("treadmill", "strength", "strength"), 1):
         key = str(80000 + i)
         if db.get(Training, (space_id, "garmin-" + key)):
             continue
@@ -191,3 +191,9 @@ def add_examples(db, space_id):
                      "manual_distance": False, "fit": decode_fit(original),
                      "sources": {"listing": listing, "detail": detail, "workouts": []},
                      "original_json": {"detail": json_cell(detail), "workouts": "[]"}}, original)
+        if i == 3:
+            row = db.get(Training, (space_id, "garmin-" + key))
+            row.document = Workout.model_validate({**row.document, "plan": {
+                "objective": "Completar el circuit de força",
+                "targets": {"duration_s": {"kind": "min", "value": 900}},
+            }}).model_dump(mode="json")

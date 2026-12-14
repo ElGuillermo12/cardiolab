@@ -4,9 +4,12 @@ import io
 import json
 import logging
 import uuid
+import gzip
+from .garmin_view import overview
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from datetime import date as Date
+from typing import Literal
 from fastapi import (
     FastAPI,
     Request,
@@ -384,6 +387,17 @@ def attachment_dict(a):
 
 def view(db, row):
     doc = row.document
+    targets = (doc.get("plan") or {}).get("targets", {})
+    values = {k: metric_value(doc, k) for k, target in targets.items() if target}
+    # Algunes importacions anteriors només guarden la mètrica a l’arxiu.
+    if any(v is None for v in values.values()):
+        archived = db.get(GarminImport, (row.space_id, row.id))
+        if archived:
+            data = json.loads(gzip.decompress(archived.archive))
+            summary = overview(data, include_charts=False)["summary"]
+            for key, value in values.items():
+                if value is None and key in summary:
+                    values[key] = summary[key]["value"]
     return {
         "document": doc,
         "revision": row.revision,
@@ -399,9 +413,8 @@ def view(db, row):
             )
         ],
         "comparisons": {
-            key: compare(metric_value(doc, key), target)
-            for key, target in (doc.get("plan") or {}).get("targets", {}).items()
-            if target
+            key: {**compare(value, targets[key]), "value": value}
+            for key, value in values.items()
         },
         "activity": activity_summary(doc),
     }
@@ -684,7 +697,10 @@ def save_workout(
         return answer
 
 
-def selection(db, space_id, start=None, end=None, day=None, order="desc"):
+Modality = Literal["treadmill", "strength", "outdoor"]
+
+
+def selection(db, space_id, start=None, end=None, day=None, order="desc", modality=None):
     if start and end and start > end:
         fail(422, "La data inicial no pot ser posterior a la final.")
     stmt = select(Training).where(Training.space_id == space_id)
@@ -695,7 +711,7 @@ def selection(db, space_id, start=None, end=None, day=None, order="desc"):
     if day:
         stmt = stmt.where(Training.local_date == day)
     return sorted(
-        db.scalars(stmt),
+        (row for row in db.scalars(stmt) if not modality or row.document.get("modality", "treadmill") == modality),
         key=lambda row: (row.local_date, row.document.get("local_time") or "", row.id),
         reverse=order != "asc",
     )
@@ -707,13 +723,14 @@ def workouts(
     start: date | None = None,
     end: date | None = None,
     day: date | None = None,
-    order: str = "desc",
+    order: Literal["asc", "desc"] = "desc",
+    modality: Modality | None = None,
     athlete_id: int | None = None,
 ):
     with SessionLocal() as db:
         _, space = sport_target(db, auth, athlete_id)
         return [
-            view(db, row) for row in selection(db, space.id, start, end, day, order)
+            view(db, row) for row in selection(db, space.id, start, end, day, order, modality)
         ]
 
 
@@ -834,11 +851,13 @@ def export_all(
     start: date | None = None,
     end: date | None = None,
     day: date | None = None,
+    order: Literal["asc", "desc"] = "desc",
+    modality: Modality | None = None,
     athlete_id: int | None = None,
 ):
     with SessionLocal() as db:
         _, space = sport_target(db, auth, athlete_id)
-        return export_rows(selection(db, space.id, start, end, day), format)
+        return export_rows(selection(db, space.id, start, end, day, order, modality), format)
 
 
 @app.get("/api/workouts/{identifier}", summary="Consulta el detall d’una sessió")
@@ -936,6 +955,10 @@ def stats(
             )
         ]
         result = statistics(docs, weight_history(db, space.id), start, end, today=reference)
+        result["treadmill"] = statistics(
+            [d for d in docs if d.get("modality", "treadmill") == "treadmill"],
+            [], start, end, today=reference
+        )
         selected = [d for d in docs if start.isoformat() <= d["local_date"] <= end.isoformat()]
         archives = dict(db.execute(select(GarminImport.training_id, GarminImport.archive)
                         .where(GarminImport.space_id == space.id,

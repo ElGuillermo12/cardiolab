@@ -338,15 +338,9 @@ def replace_plan(identifier: str, change: PlanChange, auth: Auth):
         if row.revision != change.revision:
             fail(409, "La sessió ha canviat. Recarrega-la.")
         document = row.document
-        stored = db.get(GarminImport, (space.id, identifier))
-        if stored:
-            # Els arxius anteriors poden tenir mètriques encara no normalitzades.
-            data = json.loads(gzip.decompress(stored.archive))
-            normalized = summary_doc(data["activity"], data)["resultado"]["metrics"]
-            document = {**document, "resultado": {**document["resultado"],
-                        "metrics": {**normalized, **document["resultado"]["metrics"]}}}
         try:
-            row.document = Workout.model_validate({**document, "plan": change.plan}).model_dump(mode="json")
+            checked = Workout.model_validate({**document, "plan": change.plan})
+            row.document = {**document, "plan": checked.plan.model_dump(mode="json") if checked.plan else None}
         except ValidationError:
             fail(422, "Revisa els identificadors dels trams i els objectius del pla.")
         row.revision += 1

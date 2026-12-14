@@ -162,6 +162,8 @@ def read_key(auth: Auth):
             fail(503, UNAVAILABLE)
         if credential is None:
             fail(409, "Desa una clau de Garmin abans de provar la connexió.")
+        if credential.expires_on and credential.expires_on < local_date():
+            fail(422, "La clau de Garmin ha caducat. Revisa-la a Dades d’usuari.")
         encrypted = credential.encrypted_key
         try:
             key = cipher.decrypt(encrypted).decode("ascii")
