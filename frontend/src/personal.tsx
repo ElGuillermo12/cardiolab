@@ -1,3 +1,4 @@
+import { Dumbbell, Footprints, Zap } from "lucide-react";
 import { useState } from "react";
 import {
   api,
@@ -288,7 +289,7 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
         />
       </>
     );
-  const e = s?.evolution || [],
+  const e = s?.evolution.filter((row:any)=>s.sport_evolution.some((p:any)=>p.id===row.id && p.modality==="treadmill")) || [],
     volume = s?.[group] || [],
     four = s?.four_weeks;
   const point = (i: number) => go(workoutPath(e[i].id, athleteId));
@@ -341,39 +342,7 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
               note={`${s.volume.distance_m_coverage} de ${s.volume.sessions} sessions amb distància`}
             />
           </div>
-          <div className="two-col">
-            <Plot
-              title="Durada per sessió"
-              labels={e.map((d: any) => shortDate(d.date))}
-              series={[
-                {
-                  label: "Durada",
-                  data: e.map((d: any) =>
-                    d.duration_s == null ? null : d.duration_s / 60,
-                  ),
-                },
-              ]}
-              unit="min"
-              onPoint={point}
-              note="Un buit indica que la durada no s’ha registrat."
-            />
-            <Plot
-              title="Distància per sessió"
-              labels={e.map((d: any) => shortDate(d.date))}
-              series={[
-                {
-                  label: "Distància",
-                  data: e.map((d: any) =>
-                    d.distance_m == null ? null : d.distance_m / 1000,
-                  ),
-                  color: "#13a38b",
-                },
-              ]}
-              unit="km"
-              onPoint={point}
-              note="Cobertura indicada al resum del període."
-            />
-          </div>
+          <SportTrends rows={s.sport_evolution} />
           <div className="section-heading">
             <h2>Volum d’entrenament</h2>
             <div className="segmented">
@@ -584,24 +553,6 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
               </p>
             )}
           </section>
-          <Plot
-            title="Freqüència cardíaca registrada"
-            labels={s.heart_descriptive.map((d: any) => shortDate(d.date))}
-            series={[
-              {
-                label: "FC mitjana",
-                data: s.heart_descriptive.map((d: any) => d.hr_avg_bpm),
-              },
-              {
-                label: "FC màxima",
-                data: s.heart_descriptive.map((d: any) => d.hr_max_bpm),
-                color: "#df6473",
-              },
-            ]}
-            unit="bpm"
-            onPoint={(i) => go(workoutPath(s.heart_descriptive[i].id, athleteId))}
-            note="Valors descriptius. Les càrregues de sessions diferents poden no ser comparables."
-          />
           <section className="panel detail-panel">
             <h2>Compara dues sessions</h2>
             <div className="two-col">
@@ -681,4 +632,55 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
       )}
     </>
   );
+}
+
+type SportPoint = { id:string; date:string; modality:string; manual_distance?:boolean; metrics:Record<string,number> };
+function SportTrends({rows}: {rows:SportPoint[]}) {
+  const {athleteId} = useSport();
+  const running = rows.filter(r=>r.modality==="treadmill");
+  const strength = rows.filter(r=>r.modality==="strength");
+  const dark = document.documentElement.dataset.theme==="dark";
+  const colors = dark ? ["#a18deb","#55c98a","#ef7897","#60a5fa","#f5aa50","#42c9be","#bc91ed","#d4bc6a","#8da7f4"]
+    : ["#5653d8","#18764a","#c03260","#2069bf","#ba560e","#008477","#8744b7","#896700","#4a60bc"];
+  function plot(title:string, unit:string, fields:[string,string,number][], divisor=1, items=running, note?:string) {
+    if(!items.some(row=>fields.some(([key])=>row.metrics[key]!=null))) return null;
+    return <Plot title={title} unit={unit} note={note}
+      labels={items.map(row=>shortDate(row.date))}
+      series={fields.map(([key,label,color])=>({label,color:colors[color],
+        data:items.map(row=>row.metrics[key]==null?null:row.metrics[key]/divisor)}))}
+      onPoint={i=>go(workoutPath(items[i].id,athleteId))}/>;
+  }
+  const heart = (items:SportPoint[])=>plot("Freqüència cardíaca","bpm",[["hr_avg_bpm","FC mitjana",2],["hr_max_bpm","FC màxima",6]],1,items);
+  const known = strength.filter(r=>r.metrics.duration_s!=null);
+  return <section className="sport-trends">
+    <h2 className="tone-distance"><Footprints/> Cinta · {running.length} {running.length===1?"sessió":"sessions"}</h2>
+    {!running.length ? <p className="muted">No hi ha sessions de cinta en aquest període.</p> : <>
+      <div className="two-col">
+        {plot("Durada per sessió","min",[["duration_s","Durada",0]],60)}
+        {plot("Distància per sessió","km",[["distance_m","Distància",1]],1000,running,
+          running.some(r=>r.manual_distance)?"Inclou totals de cinta corregits al rellotge.":undefined)}
+        {plot("Velocitat","km/h",[["speed_avg_kmh","Mitjana",3],["speed_max_kmh","Màxima",8]])}
+        {plot("Ritme mitjà","min/km",[["pace_avg_s_km","Ritme",3]],60)}
+        {heart(running)}
+        {plot("Temps per zona cardíaca","min",Array.from({length:5},(_,i)=>["zone_"+(i+1)+"_s","Z"+(i+1),[3,5,7,4,2][i]]),60)}
+        {plot("Temps classificat pel rellotge","min",[["walk_s","Caminant",5],["run_s","Corrent",0]],60)}
+        {plot("Distància classificada pel rellotge","km",[["walk_m","Caminant",5],["run_m","Corrent",0]],1000)}
+      </div>
+      {running.some(r=>["power_avg_w","power_max_w","cadence_spm","stride_m","ground_contact_ms","vertical_oscillation_cm","vertical_ratio_pct"].some(k=>r.metrics[k]!=null)) && <>
+        <h2 className="tone-orange"><Zap/>Potència i dinàmica de cursa</h2>
+        <div className="two-col">
+          {plot("Potència","W",[["power_avg_w","Mitjana",4],["power_max_w","Màxima",7]])}
+          {plot("Cadència","passos/min",[["cadence_spm","Cadència",5]])}
+          {plot("Longitud del pas","m",[["stride_m","Longitud",6]])}
+          {plot("Contacte amb el terra","ms",[["ground_contact_ms","Contacte",7]])}
+          {plot("Oscil·lació vertical","cm",[["vertical_oscillation_cm","Oscil·lació",8]])}
+          {plot("Ràtio vertical","%",[["vertical_ratio_pct","Ràtio",0]])}
+        </div></>}
+    </>}
+    {strength.length>0 && <>
+      <h2 className="tone-orange"><Dumbbell/> Força · {strength.length} {strength.length===1?"sessió":"sessions"}</h2>
+      <p className="muted">Durada acumulada · {known.length?formatDuration(known.reduce((sum,r)=>sum+r.metrics.duration_s,0)):"No registrada"}</p>
+      <div className="two-col">{plot("Durada de força","min",[["duration_s","Durada",0]],60,strength)}{heart(strength)}</div>
+    </>}
+  </section>;
 }

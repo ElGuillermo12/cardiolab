@@ -69,6 +69,7 @@ export function Editor({ identifier }: { identifier?: string }) {
     if (identifier)
       api("/workouts/" + identifier)
         .then((e: Entry) => {
+          if (e.garmin_import || e.fit_import) return go("/workouts/" + identifier);
           setDoc(e.document);
           setExisting(e.attachments);
           setOpenedRevision(e.revision);
@@ -317,6 +318,21 @@ export function Editor({ identifier }: { identifier?: string }) {
       <form onSubmit={review} noValidate>
         {mode === "upload" ? (
           <section className="panel detail-panel">
+            {!identifier && <><h2>Fitxer FIT</h2>
+              <p>Selecciona un FIT d’una sessió per importar-la directament. Màxim 8 MiB.</p>
+              <label className="upload-zone">Importa un fitxer FIT
+                <input type="file" accept=".fit" disabled={busy} onChange={async event=>{
+                  const file=event.target.files?.[0];
+                  event.target.value="";
+                  if(!file || !window.confirm("Vols importar aquesta sessió FIT?")) return;
+                  const body=new FormData();
+                  body.set("file",file);
+                  setBusy(true);
+                  try { const result=await api("/import-fit",{method:"POST",body});go("/workouts/"+result.id); }
+                  catch(e){setError((e as Error).message);}
+                  finally {setBusy(false);}
+                }}/>
+              </label></>}
             <h2>JSON de CardioLab</h2>
             <p className="muted">
               Puja una sessió individual amb el pla i el resultat. El JSON
@@ -423,9 +439,10 @@ export function Editor({ identifier }: { identifier?: string }) {
                   />
                 </label>
               </div>
-              <p className="muted small">
-                S’assumeix cinta. El JSON pot identificar una sessió exterior.
-              </p>
+              <label>Modalitat<select value={doc.modality} onChange={e=>change(d=>{d.modality=e.target.value})}>
+                <option value="treadmill">Cinta</option><option value="strength">Força</option>
+                <option value="outdoor">Exterior</option>
+              </select></label>
               <details>
                 <summary>Instant i identificadors d’origen (opcional)</summary>
                 <p className="muted small">
@@ -558,6 +575,7 @@ export function Editor({ identifier }: { identifier?: string }) {
                                 "user",
                                 "treadmill",
                                 "garmin",
+                                "fit",
                                 "calculated",
                                 "unknown",
                               ].map((k) => (

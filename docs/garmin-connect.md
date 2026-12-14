@@ -2,7 +2,7 @@
 
 A **Dades d’usuari → Garmin Connect**, cada esportista pot desar la seva clau personal i provar la connexió. L’obtenció d’un token confirma que Garmin ha acceptat la clau. El token es descarta al servidor després de cada prova o consulta. Les sessions ja registrades es conserven quan es desconnecta Garmin. [Documentació de Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-faq/)
 
-A **Registra una sessió → Importa de Garmin Connect**, es consulten fins a 30 activitats recents una vegada per obertura. Les pestanyes **Cinta** i **Força** mostren les activitats del tipus corresponent que encara no tenen un entrenament vinculat al compte. Selecciona una targeta per revisar i confirmar la importació. **Puja fitxers** continua sent la selecció inicial.
+A **Registra una sessió → Importa de Garmin Connect**, es consulta un bloc de 30 activitats. Es mostren fins a 10 pendents per pestanya després de filtrar els identificadors ja vinculats. **Carrega més activitats** aprofita primer les disponibles a memòria i consulta el següent bloc amb `offset` quan cal. Un bloc ple permet consultar l’anterior encara que no hi hagi cap activitat pendent. Si el darrer bloc té exactament 30 resultats, cal una consulta més per confirmar el final. Les pestanyes **Cinta** i **Força** mostren les activitats del tipus corresponent que encara no tenen un entrenament vinculat al compte. Selecciona una targeta per revisar i confirmar la importació. **Puja fitxers** continua sent la selecció inicial.
 
 La durada es mostra en hores, minuts i segons sencers, a partir de la durada de Garmin. Els títols genèrics reconeguts es mostren en català i els altres noms es conserven tal com els retorna Garmin.
 
@@ -75,9 +75,15 @@ Toca el gràfic, passa-hi el ratolí o utilitza les fletxes esquerra i dreta amb
 
 **Totes les dades de Garmin** agrupa els camps segons el significat i conserva les lectures de cada font. Les taules de sèries mostren 20 files per pàgina. Es poden desplaçar horitzontalment i permeten saltar a qualsevol pàgina. «Def.» identifica la definició FIT de la fila dins del missatge. A **Dades tècniques** es poden consultar els camps declarats a cada definició.
 
+### Actualització i fitxers locals
+
+**Accions → Actualitza des de Garmin** demana confirmació. `POST /api/workouts/{id}/refresh?revision=…` comprova la propietat, busca l’activitat pel mateix identificador i valida de nou el detall, la resposta de plans i el FIT. Un error de font, un canvi de clau o una revisió obsoleta impedeixen substituir les dades. La transacció actualitza l’arxiu, el document normalitzat i la data, mantenint ID, pla, valoració, marca de calibratge i adjunts. La nova consulta dels gràfics i les estadístiques utilitza aquests resultats. La cerca s’atura si Garmin repeteix el bloc o supera 100 blocs anteriors.
+
+**Registra una sessió → Puja fitxers** envia un FIT de fins a 8 MiB en el camp multipart `file` de `POST /api/import-fit`. S’admet una sola sessió, de cinta, força o cursa. L’hora FIT es representa a Europe/Madrid. El resum utilitza la sessió del FIT. La importació és idempotent pel SHA-256 dels bytes dins de cada espai. **Totes les dades del FIT** permet consultar les fonts existents. No es consulta Garmin ni es dedueix cap vincle amb una sessió manual. El fitxer i les lectures es conserven en només lectura. Per substituir un FIT local cal importar el fitxer corregit i revisar les dues sessions abans d’eliminar-ne cap.
+
 ### Exportació per a l’entrenador
 
-Les descàrregues de **Totes les dades de Garmin** inclouen la sessió sencera, independentment del zoom i la pàgina. L’API comprova els permisos a cada petició. L’entrenador ha d’indicar l’esportista assignat amb `athlete_id`. La revocació impedeix noves consultes i descàrregues. Els fitxers ja descarregats poden contenir informació privada de salut i del dispositiu.
+Les descàrregues del menú **Accions** inclouen la sessió sencera, independentment del zoom i la pàgina. L’API comprova els permisos a cada petició. L’entrenador ha d’indicar l’esportista assignat amb `athlete_id`. La revocació impedeix noves consultes i descàrregues. Els fitxers ja descarregats poden contenir informació privada de salut i del dispositiu.
 
 | `GET /api/workouts/{id}/garmin/export` | Contingut |
 |---|---|
@@ -86,7 +92,7 @@ Les descàrregues de **Totes les dades de Garmin** inclouen la sessió sencera, 
 | `?format=csv&table=fit:20` | Una taula individual, en aquest exemple les mostres del rellotge. Cada CSV utilitza UTF-8 amb BOM i el separador `;`. |
 | `?format=fit` | Els bytes originals del FIT desat. |
 
-El JSON conserva els camps anteriors i afegeix una versió pròpia de l’exportació. `version` continua indicant la versió de l’arxiu intern. El format d’importació manual i les exportacions generals de CardioLab es mantenen.
+El JSON inclou `origin` (`garmin`, `fit` o `demo`) i `workout`, el document normalitzat amb el pla i la valoració si existeixen. En una pujada FIT no hi ha respostes de Connect i `sources` és buit. El JSON conserva els camps anteriors i afegeix una versió pròpia de l’exportació. `version` continua indicant la versió de l’arxiu intern. El format d’importació manual i les exportacions generals de CardioLab es mantenen.
 
 1. Comença per `summary`. Conté identificador, modalitat, inici local en format ISO 8601, indicador de distància manual i mètriques. A `metrics`, cada lectura inclou `value`, `unit`, `source`, `field`, `original`, `original_unit`, `factor` i `calculation`. `last_record_distance` selecciona l’última distància numèrica de la sèrie. `zone_calculations` documenta els càlculs de les zones.
 2. Consulta `categories` per localitzar camps de `session`, `heart`, `movement`, `power`, `laps`, `sets`, `samples` i `technical`. Cada entrada indica taula, font, ruta, camps i recompte. El punt separa nivells, `[]` recorre una llista i `*` indica tots els missatges FIT. Per consultar un valor del detall, parteix de `sources.detail` i segueix el nom del camp, per exemple `summaryDTO.averageHR`. Les unitats es consulten per taula a `json_fields` o al diccionari `fields` de cada missatge FIT. Una unitat nul·la indica que no s’ha confirmat.

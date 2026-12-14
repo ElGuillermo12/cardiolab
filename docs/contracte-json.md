@@ -15,12 +15,35 @@ La importació desa la sessió a l’espai de l’esportista autenticat. Els ide
 - `occurred_at`: instant amb desplaçament UTC, només si es coneix. `timezone` és aleshores obligatori (p. ex. `Europe/Madrid`). El backend comprova que correspon a la data/hora local, inclosos els canvis d’hora, i el normalitza a UTC.
 - `date_source`: procedència de la data, inclosa una referència inequívoca del xat.
 - `garmin_id`: ID extern opcional i únic dins de l’espai esportiu. Si ja existeix, la previsualització identifica la sessió canònica a corregir.
-- `modality`: `treadmill` per defecte, o `outdoor` quan hi ha evidència. Ambdues compten a l’historial.
+- `modality`: `treadmill` per defecte, `outdoor` per a exterior o `strength` per a força.
 - `status`: `completed`, `partial` o `interrupted`.
 - `plan`: objecte o `null` (pla desconegut).
 - `resultado`: objecte; admet un resum parcial sense cap mètrica obligatòria.
 
 ## Pla i objectius
+
+El pla és opcional per a totes les modalitats i fonts. Per afegir-ne un a una sessió existent, obre **Accions → Objectius en JSON**. Enganxa només l’objecte següent, sense embolcall. En importar una sessió JSON sencera posa aquest mateix objecte a `plan`.
+
+```json
+{
+  "objective": "Alternar caminada i cursa",
+  "description": "Exemple fictici amb dos trams",
+  "instructions": "Registra els canvis respecte del pla.",
+  "targets": {
+    "duration_s": {"kind": "range", "min": 1740, "max": 1860},
+    "distance_m": {"kind": "min", "value": 2500},
+    "hr_avg_bpm": {"kind": "exact", "value": 135, "rule": "neutral"}
+  },
+  "segments": [
+    {"id": "inici", "activity": "walk", "targets": {"duration_s": {"kind": "exact", "value": 600}}},
+    {"id": "cursa", "activity": "run", "targets": {"speed_avg_kmh": {"kind": "min", "value": 7}}}
+  ]
+}
+```
+
+Per programar un marge de ±60 s sobre 1.800 s, utilitza el rang inclusiu de l’exemple. Els valors són nombres en les unitats de la taula inferior. Omet objectius desconeguts. No afegeixis claus lliures. El títol admet fins a 4.000 caràcters, la descripció i les instruccions fins a 8.000 cadascuna. Es permeten fins a 500 trams amb ID únic d’1 a 100 caràcters. Tots els camps del pla són opcionals.
+
+`PUT /api/workouts/{id}/plan` rep `{"revision":1,"plan":{"objective":"Cursa suau"}}`. Utilitza la revisió llegida al detall, la sessió de l’esportista i la capçalera CSRF. Substitueix tot el pla. Un camp buit a la interfície envia `plan: null`. Si hi ha trams realitzats amb `planned_id`, cal mantenir els identificadors referenciats. Una revisió antiga dona 409. Les comparacions de sessió utilitzen verd per a objectiu assolit, vermell per a fora del límit i gris per a lectura absent o neutra. Els trams sense correspondència explícita queden sense associar.
 
 `plan` té `objective`, `description`, `instructions`, `targets` i `segments`. Els tres textos són opcionals. `targets` indexa objectius per clau de mètrica:
 
@@ -52,7 +75,7 @@ Els trams previstos tenen `id`, `activity` (`walk`, `run`, `rest`, `unknown`), `
 }
 ```
 
-`source`: `garmin`, `treadmill`, `user`, `calculated`, `unknown`. `kind`: `observed`, `estimated`, `calculated`. `file` és el nom del fitxer d’evidència, no una ruta del servidor. Les alternatives preserven les discrepàncies. Es tria per defecte Garmin → cinta → usuari → càlcul → desconegut. Per a `incline_max_pct`, cinta té prioritat sobre Garmin. Entre fonts iguals, es manté el primer valor. Per corregir una font equivocada, modifica o elimina també l’alternativa corresponent: el normalitzador torna a aplicar la prioritat.
+`source`: `garmin`, `fit`, `treadmill`, `user`, `calculated`, `unknown`. `kind`: `observed`, `estimated`, `calculated`. `file` és el nom del fitxer d’evidència, no una ruta del servidor. Les alternatives preserven les discrepàncies. Es tria per defecte Garmin → FIT → cinta → usuari → càlcul → desconegut. Per a `incline_max_pct`, cinta té prioritat sobre Garmin. Entre fonts iguals, es manté el primer valor. Per corregir una font equivocada, modifica o elimina també l’alternativa corresponent: el normalitzador torna a aplicar la prioritat.
 
 Zero és un valor. `null` significa desconegut. No es calculen desnivell ni trams a partir del pendent màxim o de la FC. No s’estima automàticament cap mètrica absent.
 
@@ -66,6 +89,7 @@ Zero és un valor. `null` significa desconegut. No es calculen desnivell ni tram
 | pace_avg_s_km, pace_best_s_km | segons/km | 0–7200 |
 | incline_max_pct | % cinta | −30–50 |
 | elevation_gain_m | m proporcionats per la font | 0–20000 |
+| power_avg_w, power_max_w | W | 0–5000 |
 | cadence_spm | passos/min | 0–300 |
 | stride_m | metres | 0–5 |
 | vertical_oscillation_cm | cm | 0–30 |

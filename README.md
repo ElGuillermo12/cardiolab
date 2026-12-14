@@ -10,9 +10,11 @@ Registre privat d’entrenaments cardiovasculars, íntegrament en català (`ca-E
 - Exportació individual, del filtre o completa a CSV/JSON. Estadístiques calculades al backend amb setmanes sense activitat, trot confirmat, resposta cardíaca comparable, comparació de sessions i evolució del pes.
 - Disseny adaptable, tema clar/fosc persistent, unitats i formats catalans. Els textos aportats per l’usuari es conserven literalment.
 
-Garmin Connect permet importar sessions de cinta i força i consultar-les sense tornar a connectar amb Garmin. A **Totes les dades de Garmin** pots descarregar el JSON complet, el FIT original i les taules CSV individualment o en un ZIP. [Configuració del secret i prova de connexió](docs/garmin-connect.md) · [Format de l’exportació per a l’entrenador](docs/garmin-connect.md#exportació-per-a-lentrenador).
+Garmin Connect permet importar sessions de cinta i força i consultar-les sense tornar a connectar amb Garmin. Al menú **Accions** de cada activitat importada pots descarregar el JSON complet, el FIT original i un ZIP amb totes les taules CSV. Cada taula també permet descarregar el seu CSV. [Configuració del secret i prova de connexió](docs/garmin-connect.md) · [Format de l’exportació per a l’entrenador](docs/garmin-connect.md#exportació-per-a-lentrenador).
 
-No s’inclouen IA, MCP, PWA, temporitzador, sincronització amb Garmin ni lectura automàtica de FIT, CSV o captures. [Origen dels gràfics i de les dades visibles](docs/origen-dades.md), [contracte JSON](docs/contracte-json.md), [criteris estadístics](docs/estadistiques.md) i [estat de verificació](docs/verificacio.md).
+A **Registra una sessió → Puja fitxers** pots importar un FIT individual. El menú **Accions** permet afegir un [pla JSON opcional](docs/contracte-json.md#pla-i-objectius), eliminar una sessió o actualitzar els resultats d’una importació directa. El convidat pot consultar i exportar les sessions sintètiques de cinta i força. Les dades de mostra s’amplien automàticament en iniciar el backend. [Estadístiques per modalitat](docs/estadistiques.md#evolució-per-modalitat).
+
+No s’inclouen IA, MCP, PWA, temporitzador, sincronització automàtica amb Garmin ni lectura automàtica de CSV o captures. [Origen dels gràfics i de les dades visibles](docs/origen-dades.md), [contracte JSON](docs/contracte-json.md), [criteris estadístics](docs/estadistiques.md) i [estat de verificació](docs/verificacio.md).
 
 ## Fitxers i persistència
 

@@ -1,12 +1,13 @@
+import { WorkoutActions } from "./workout-actions";
 import { useMemo, useState } from "react";
-import { Activity, CalendarClock, ChevronLeft, Database, Download, FileArchive, FileDown,
+import { Activity, CalendarClock, ChevronLeft, Database,
   Gauge, HeartPulse, Layers, LayoutDashboard, Settings2, Timer, Wind, Zap } from "lucide-react";
 import { activityDuration, activityName, type GarminActivity } from "./garmin";
-import { dateFmt, fmt } from "./data";
-import { ErrorBox, Heading, Loading, useLoad } from "./ui";
-import { useSport } from "./sport";
+import { dateFmt, fmt, formatMetric, formatTarget, labels, metrics, type Entry } from "./data";
+import { Assessment, ErrorBox, Heading, Loading, useLoad } from "./ui";
+
 import { MetricTile } from "./workout-metrics";
-import { CategoryTables, exportPath, type Table } from "./garmin-tables";
+import { CategoryTables, type Table } from "./garmin-tables";
 import { HeartZones, SeriesChart, type Series, type Zone } from "./garmin-charts";
 
 type Details = {
@@ -36,9 +37,10 @@ const tabs = [
   ["Potència i dinàmica de cursa", Activity], ["Totes les dades de Garmin", Database],
 ] as const;
 
-export function GarminDetail({ identifier }: { identifier: string }) {
+export function GarminDetail({ identifier, entry }: { identifier: string; entry: Entry }) {
   const path = `/workouts/${encodeURIComponent(identifier)}/garmin`;
-  const { athleteId } = useSport();
+  const local = entry.fit_import;
+  const plan = entry.document?.plan;
   const { data, error } = useLoad<Details>(path);
   const [tab, setTab] = useState<string>("Resum");
   const [range, setRange] = useState<[number, number] | null>(null);
@@ -57,7 +59,7 @@ export function GarminDetail({ identifier }: { identifier: string }) {
       : table.category === key) || data?.charts.some(chart => chart.category === key)), [categoryTables, data?.charts]);
   if (error) return <ErrorBox text={error} />;
   if (!data) return <Loading />;
-  const treadmill = data.activity.category === "treadmill";
+  const treadmill = data.activity.category !== "strength";
   const available = treadmill ? tabs : [tabs[0], tabs[1], tabs[4]];
   const max = Math.max(1, Math.ceil(data.summary.duration_s?.value ?? 0),
     ...data.charts.map(chart => chart.points.at(-1)?.[0] ?? 0));
@@ -73,7 +75,7 @@ export function GarminDetail({ identifier }: { identifier: string }) {
     : ["duration_s", "calories_kcal", "hr_avg_bpm", "hr_max_bpm"];
   const manual = "Distància de la cinta introduïda manualment al rellotge";
   const movement = <section className="panel movement-summary">
-    <h3><Gauge size={20}/> Classificació del moviment de Garmin</h3>
+    <h3><Gauge size={20}/> Classificació del moviment</h3>
     <dl>{Object.entries(movementLabels).map(([kind, label]) => <div key={kind}>
       <dt>{label}</dt><dd>{activityDuration(data.movement[kind]?.duration ?? null)}</dd>
     </div>)}</dl>
@@ -92,14 +94,15 @@ export function GarminDetail({ identifier }: { identifier: string }) {
         "Oscil·lació vertical", "Ràtio vertical"].includes(chart.title));
   return <div className="garmin-workout">
     <a href="#/workouts" className="back-link"><ChevronLeft size={16}/>Entrenaments</a>
-    <Heading eyebrow={treadmill ? "Cinta · Garmin Connect" : "Força · Garmin Connect"}
-      title={activityName(data.activity)}
+    <Heading action={<WorkoutActions entry={entry} identifier={identifier}/>}
+      eyebrow={(entry.document?.modality === "outdoor" ? "Exterior" : treadmill ? "Cinta" : "Força") + (local ? " · FIT" : " · Garmin Connect")}
+      title={local ? data.activity.name : activityName(data.activity)}
       description={data.activity.started_local
         ? `${dateFmt(data.activity.started_local.slice(0, 10))} · ${data.activity.started_local.slice(11, 16)}` : undefined}/>
     <nav className="garmin-detail-tabs" aria-label="Detall de Garmin">
       {available.map(([name, Icon]) => <button type="button" key={name}
         aria-current={tab === name ? "page" : undefined} onClick={() => { setTab(name); setSelected(null); }}>
-        <Icon size={19}/>{name}
+        <Icon size={19}/>{local && name === tabs[4][0] ? "Totes les dades del FIT" : name}
       </button>)}
     </nav>
     {tab === "Resum" ? <>
@@ -107,24 +110,31 @@ export function GarminDetail({ identifier }: { identifier: string }) {
       <dl className="garmin-metrics">{summaryKeys.map(key =>
         <MetricTile key={key} name={key} value={data.summary[key]?.value}
           note={key === "distance_m" && data.manual_distance ? manual : undefined}/>)}</dl>
+      {plan && <section className="panel detail-panel">
+        <h2>Objectius</h2><h3>{plan.objective}</h3><p>{plan.description}</p><p>{plan.instructions}</p>
+        {Object.entries(plan.targets).map(([key,target])=>target && <div className={"specific "+entry.comparisons[key]?.status} key={key}>
+          {metrics[key][0]} · {formatTarget(key,target)} · Resultat {formatMetric(entry.document,key)} · {entry.comparisons[key]?.label}</div>)}
+        {plan.segments.map(segment=><p key={segment.id}>{segment.id} · {labels[segment.activity]} · {segment.description}
+          {Object.entries(segment.targets).map(([key,target])=>target && <span key={key}> · {metrics[key][0]} {formatTarget(key,target)}</span>)}</p>)}
+      </section>}
+      {entry.document?.resultado.assessment && <Assessment entry={entry}/>}
     </> : all ? <>
-      <div className="actions garmin-export">
-        <a className="button primary" href={exportPath(path, "json", athleteId)} download><Download size={17}/>JSON complet per a l’entrenador</a>
-        <a className="button secondary" href={exportPath(path, "zip", athleteId)} download><FileArchive size={17}/>Totes les taules CSV (ZIP)</a>
-        <a className="button secondary" href={exportPath(path, "fit", athleteId)} download><FileDown size={17}/>FIT original</a>
-      </div>
-      <nav className="garmin-index" aria-label="Índex de dades">
-        {sections.map(([key, title, Icon]) => <button key={key} onClick={() => {
-          const heading = document.getElementById("data-" + key);
-          heading?.focus({ preventScroll: true });
-          heading?.scrollIntoView({ block: "start" });
-        }}><Icon size={18}/>{title}</button>)}
-      </nav>
+      <section className="panel category-nav">
+        <h2><Layers size={20}/>Navegació per categories</h2>
+        <select aria-label="Navegació per categories" value="" onChange={event=>{
+          const heading = document.getElementById("data-" + event.target.value);
+          heading?.focus({preventScroll:true});
+          heading?.scrollIntoView({block:"start"});
+        }}>
+          <option value="" disabled>Tria una categoria</option>
+          {sections.map(([key,title])=><option key={key} value={key}>{title}</option>)}
+        </select>
+      </section>
       {sections.map(([category, title, Icon]) => <section key={category} className="garmin-data-category">
         <h2 tabIndex={-1} id={"data-" + category}><Icon size={21}/>{title}</h2>
         {category === "session" && treadmill && <dl className="garmin-metrics">
-          <MetricTile name="distance_m" value={data.summary.distance_m?.value} note={data.manual_distance ? manual : "Total de Garmin"}/>
-          <div className="metric-tile tone-blue"><dt><Timer size={18}/> Distància a les mostres</dt>
+          <MetricTile name="distance_m" value={data.summary.distance_m?.value} note={data.manual_distance ? manual : "Total de la sessió"}/>
+          <div className="metric-tile tone-distance"><dt><Timer size={18}/> Distància a les mostres</dt>
             <dd>{fmt(data.sample_distance, 2)} <small>m</small></dd><dd className="metric-note">Últim valor de record.distance</dd></div>
         </dl>}
         {category === "heart" && heart}

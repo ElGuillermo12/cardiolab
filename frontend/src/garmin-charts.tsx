@@ -29,7 +29,9 @@ function chartStyle(chart: Series) {
   if (chart.category === "power") return { Icon: Zap, tone: "orange" };
   if (chart.fields.includes("temperature")) return { Icon: Thermometer, tone: "orange" };
   if (chart.fields.includes("speed")) return { Icon: Gauge, tone: "blue" };
-  return { Icon: Activity, tone: chart.fields.includes("distance") ? "violet" : "teal" };
+  const tones: Record<string,string> = {distance:"distance",cadence:"teal",step_length:"stride",
+    stance_time:"contact",vertical_oscillation:"vertical",vertical_ratio:"violet"};
+  return { Icon: Activity, tone: tones[chart.fields[0]] || "teal" };
 }
 
 function timeTick(seconds: number) {
@@ -59,16 +61,19 @@ export function SeriesChart({ chart, timeline, technical }: { chart: Series; tim
   }, []);
   const { start, end, selected } = timeline;
   const [drag, setDrag] = useState<number | null>(null);
+  const cumulative = chart.fields.includes("distance");
   const stats = useMemo(() => {
-    let count = 0, sum = 0, min = Infinity, max = -Infinity;
+    let first = 0, last = 0, count = 0, sum = 0, min = Infinity, max = -Infinity;
     for (const [time, value] of chart.points) {
       if (value === null || time < start || time > end) continue;
+      if (!count) first = value;
+      last = value;
       count++;
       sum += value;
       min = Math.min(min, value);
       max = Math.max(max, value);
     }
-    return count ? [min, sum / count, max] : [];
+    return count ? cumulative ? [first,last] : [min, sum / count, max] : [];
   }, [chart, start, end]);
   const points = useMemo(() => chart.points.map(([x, y]) => ({ x, y })), [chart]);
   const lookup = useMemo(() => new Map(chart.points), [chart]);
@@ -99,14 +104,14 @@ export function SeriesChart({ chart, timeline, technical }: { chart: Series; tim
   const current = selected == null ? null : lookup.get(selected);
   return <section className={`panel garmin-series tone-${tone}`}>
     <header>
-      <h3><span className="workout-icon"><Icon size={19}/></span>{chart.title} <small>{chart.unit}</small></h3>
+      <h3><span className="workout-icon"><Icon size={19}/></span>{cumulative ? "Distància acumulada segons el rellotge" : chart.title} <small>{chart.unit}</small></h3>
       {timeline.zoomed && <button className="secondary" onClick={() => timeline.zoom(null)}><RotateCcw size={15}/>Tota la sessió</button>}
     </header>
     <div className="series-info">
       <dl aria-label="Valors calculats a partir de les mostres de l’interval">
-        {stats.map((value, i) => <div key={i}><dt>{["Mínim", "Mitjana", "Màxim"][i]}</dt><dd>{fmt(value, 2)}</dd></div>)}
+        {stats.map((value, i) => <div key={i}><dt>{(cumulative ? ["Distància inicial","Distància final"] : ["Mínim", "Mitjana", "Màxim"])[i]}</dt><dd>{fmt(value, 2)}</dd></div>)}
       </dl>
-      <span className="muted small">Càlcul sobre les mostres de l’interval</span>
+      <span className="muted small">{cumulative?"Primera i última mostra amb distància":"Càlcul sobre les mostres de l’interval"}</span>
     </div>
     <div className="garmin-chart" ref={container} tabIndex={0} role="group" aria-label={`Consulta ${chart.title}`}
       onKeyDown={event => {
@@ -130,7 +135,7 @@ export function SeriesChart({ chart, timeline, technical }: { chart: Series; tim
           timeline.zoom([Math.min(drag, second), Math.max(drag, second)]);
         setDrag(null);
       }}>
-      <Line ref={canvas} aria-label={chart.title} role="img" options={options} data={data}/>
+      <Line ref={canvas} aria-label={cumulative ? "Distància acumulada segons el rellotge" : chart.title} role="img" options={options} data={data}/>
       {cursor != null && selected != null && <>
         <div className="series-cursor" style={{left: cursor}}/>
         {left != null && <div className="series-selection" style={{left: Math.min(left, cursor), width: Math.abs(left - cursor)}}/>}

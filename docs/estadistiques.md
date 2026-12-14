@@ -15,3 +15,12 @@ L’API calcula les estadístiques i les comparacions sobre les sessions i els p
 - **Pes:** mesures ordenades per data i, dins del mateix dia, per ordre de registre al servidor. Corregir un pesatge manté l’ordre de registre. La variació és l’últim pes menys el primer del període. Una sola mesura no produeix una variació. A Dades d’usuari s’aplica la mateixa regla a l’historial complet. Els pesatges anteriors a la migració 002 no tenien ordre de creació. Dins del mateix dia, la migració situa el pes inicial primer si hi és i manté l’ordre anterior per ID per a la resta.
 
 Els gràfics de durada i distància es presenten en minuts i km. Els objectius de durada es mostren en hores i minuts, i el contracte JSON conserva segons i metres. La FC, el pendent i el desnivell mantenen unitats i orígens diferenciats.
+
+## Evolució per modalitat
+
+El camp `sport_evolution` de `GET /api/statistics` segueix el filtre de dates locals inclusiu. Cada sessió indica modalitat, data, ID, mètriques i procedència. Les targetes de volum i els agregats setmanals i mensuals inclouen totes les modalitats. Les corbes de resistència i dinàmica seleccionen la cinta. La força té una secció secundària amb recompte, durada i FC. Els valors absents queden buits.
+
+- El ritme mitjà prové de `pace_avg_s_km` o de 3.600 dividit per la velocitat mitjana positiva en km/h. Es mostra en minuts per quilòmetre. No es recalcula la velocitat amb la distància calibrada.
+- La distància de sessió conserva el total final. Les distàncies de caminar i córrer provenen de `split_summary.total_distance` o `splitSummaries.distance`, sense reescalar. Els trams de Garmin es presenten separats dels trams confirmats manualment.
+- El temps de cada zona es converteix de segons a minuts. Els límits depenen del rellotge de cada sessió. La cadència en passos per minut només utilitza fonts amb aquesta unitat confirmada. La sèrie FIT en cicles per minut queda al detall.
+- La longitud del pas es normalitza a metres i l’oscil·lació a centímetres. Els valors FIT en mil·límetres es divideixen per 1.000 i per 10, respectivament. El contacte és en mil·lisegons i la potència en watts.

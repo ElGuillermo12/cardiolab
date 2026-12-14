@@ -2,7 +2,7 @@ import { Timer, Route, Flame, Heart, HeartPulse, Gauge, Zap } from "lucide-react
 import { fmt, metrics } from "./data";
 
 const styles: Record<string, [typeof Timer, string]> = {
-  duration_s: [Timer, "violet"], distance_m: [Route, "violet"],
+  duration_s: [Timer, "violet"], distance_m: [Route, "distance"],
   speed_avg_kmh: [Gauge, "blue"], speed_max_kmh: [Zap, "blue"],
   hr_avg_bpm: [Heart, "red"], hr_max_bpm: [HeartPulse, "red"],
   calories_kcal: [Flame, "orange"],

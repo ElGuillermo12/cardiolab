@@ -107,6 +107,7 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
     return route.fulfill({ json: { activities: [
       { id: "1", category: "treadmill", name: "Entrenamiento en cinta", started_local: "2026-10-12T08:30:00", duration_s: 755.9, distance_m: 2300 },
       { id: "2", category: "strength", name: "Fuerza", started_local: "2026-10-12T09:00:00", duration_s: 4011.7 },
+      ...Array.from({length:10},(_,i)=>({id:String(10+i),category:"strength",name:"Exemple "+i,started_local:null,duration_s:60})),
       { id: "3", category: "treadmill", name: "Entrenamiento en cinta · Prova personalitzada", started_local: "2026-10-11T08:00:00", duration_s: 1800 },
     ] } });
   });
@@ -121,6 +122,9 @@ test("Garmin Connect des del perfil i entrada del registre", async ({ page }) =>
   await expect(activities.getByRole("heading", { name: "Força", exact: true })).toBeVisible();
   await expect(activities.getByText(/1 h 6 min 51 s/)).toBeVisible();
   await expect(activities.getByText(/Distància/)).toHaveCount(0);
+  await expect(activities.getByRole("listitem")).toHaveCount(10);
+  await activities.getByRole("button",{name:"Carrega més activitats"}).click();
+  await expect(activities.getByRole("listitem")).toHaveCount(11);
   expect(activityRequests).toBe(1);
   await activities.getByRole("button", { name: "Tanca" }).click();
   await importGarmin.click();
@@ -285,7 +289,8 @@ test("flux complet: perfil, imports, historial, correccions, pes i exportacions"
     page.getByRole("dialog", { name: "Captura ampliada" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Tanca la captura" }).click();
-  await page.getByRole("link", { name: "Edita", exact: true }).click();
+  await page.getByText("Accions", {exact:true}).click();
+  await page.getByRole("link", { name: "Edita l’entrenament" }).click();
   await page.getByLabel("Durada (s)", { exact: true }).fill("1900");
   await page.getByRole("button", { name: "Previsualitza la sessió" }).click();
   await expect(
@@ -326,10 +331,12 @@ test("flux complet: perfil, imports, historial, correccions, pes i exportacions"
   await expect(
     page.getByRole("heading", { name: "Dades generals", exact: true }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Suprimeix", exact: true }).click();
+  await page.getByText("Accions", {exact:true}).click();
+  await page.getByRole("button", { name: "Elimina l’entrenament" }).click();
   await expect(page.getByRole("alertdialog")).toBeVisible();
   await page.getByRole("button", { name: "Cancel·la", exact: true }).click();
-  await page.getByRole("button", { name: "Suprimeix", exact: true }).click();
+  await page.getByText("Accions", {exact:true}).click();
+  await page.getByRole("button", { name: "Elimina l’entrenament" }).click();
   await page
     .getByRole("button", { name: "Suprimeix la sessió", exact: true })
     .click();
@@ -489,10 +496,12 @@ test("confirma, reprèn i consulta una importació de Garmin", async ({ page }) 
   await page.mouse.up();
   await page.getByRole("button", { name: "Tota la sessió" }).click();
   await page.getByRole("button", { name: "Totes les dades de Garmin" }).click();
+  await page.getByText("Accions", {exact:true}).click();
   await expect(page.getByRole("link", { name: "FIT original" })).toHaveAttribute("href", /format=fit/);
   await expect(page.getByRole("link", { name: "JSON complet per a l’entrenador" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Totes les taules CSV (ZIP)" })).toHaveAttribute("href", /format=zip/);
-  await page.getByRole("button", {name: "Mostres temporals"}).click();
+  await page.getByText("Accions", {exact:true}).click();
+  await page.getByLabel("Navegació per categories").selectOption("samples");
   await expect(page.getByRole("heading", { name: "Mostres temporals" })).toBeFocused();
   await expect(page.getByRole("cell", { name: "Buit", exact: true })).toBeVisible();
   await expect(page.getByRole("cell", { name: "Absent", exact: true })).toBeVisible();

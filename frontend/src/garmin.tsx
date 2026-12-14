@@ -257,6 +257,7 @@ const categories = { treadmill: "Cinta", strength: "Força" } as const;
 type ActivityCategory = keyof typeof categories;
 export type GarminActivity = {
   id: string;
+  offset?: number;
   category: ActivityCategory;
   name: string;
   started_local: string | null;
@@ -302,20 +303,37 @@ export function GarminImportOption() {
     setOpen(false);
   }
 
+  const [offset,setOffset] = useState<number | null>(null);
+  const [limits,setLimits] = useState({treadmill:10,strength:10});
+  const [loadingMore,setLoadingMore] = useState(false);
+
   async function showActivities() {
+    setActivities(null);
+    setCategory("treadmill");
+    setLimits({treadmill:10,strength:10});
+    setOffset(null);
+    setOpen(true);
+    await loadBlock(0);
+  }
+
+  async function loadBlock(start:number) {
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
-    setActivities(null);
     setActivityError("");
-    setCategory("treadmill");
-    setOpen(true);
+    setLoadingMore(true);
     try {
-      const result = await api("/garmin/activities", { signal: controller.signal });
-      if (!controller.signal.aborted) setActivities(result.activities);
+      const result = await api("/garmin/activities"+(start?"?offset="+start:""), {signal:controller.signal});
+      if (controller.signal.aborted) return;
+      setOffset(result.next_offset ?? null);
+      setActivities(previous=>{
+        const byId = new Map((previous ?? []).map(item=>[item.id,item]));
+        for(const item of result.activities) if(!byId.has(item.id)) byId.set(item.id,{...item,offset:start});
+        return [...byId.values()];
+      });
     } catch (failure) {
       if (!controller.signal.aborted) setActivityError((failure as Error).message);
-    }
+    } finally { if(!controller.signal.aborted) setLoadingMore(false); }
   }
 
   async function importActivity() {
@@ -324,7 +342,7 @@ export function GarminImportOption() {
     setImportError("");
     try {
       const result = await api(`/garmin/activities/${encodeURIComponent(chosen.id)}/import`, {
-        method: "POST", body: JSON.stringify({ manual_distance: manualDistance }),
+        method: "POST", body: JSON.stringify({ manual_distance: manualDistance, ...(chosen.offset ? {offset:chosen.offset} : {}) }),
       });
       setActivities((items) => items?.filter((item) => item.id !== chosen.id) ?? []);
       close();
@@ -349,7 +367,9 @@ export function GarminImportOption() {
   }
 
   const enabled = status?.available && status.configured;
-  const visible = activities?.filter((activity) => activity.category === category);
+  const matches = activities?.filter(activity=>activity.category===category);
+  const visible = matches?.slice(0,limits[category]);
+  const buffered = (matches?.length ?? 0) > limits[category];
   let hint = "Comprovant l’estat de Garmin Connect…";
   if (error || (status?.configured && !status.available)) hint = unavailable;
   else if (status) hint = "Afegeix una clau a Dades d’usuari.";
@@ -408,7 +428,7 @@ export function GarminImportOption() {
             ))}
           </div>
           <div role="tabpanel" id="garmin-activities-panel" aria-labelledby={`garmin-tab-${category}`}>
-            {activityError ? <ErrorBox text={activityError} /> : !visible ? <Loading /> : visible.length ? (
+            {!visible ? (!activityError && <Loading />) : visible.length ? (
               <ul className="garmin-activity-list">
                 {visible.map((activity) => (
                   <li key={activity.id}>
@@ -420,7 +440,15 @@ export function GarminImportOption() {
                   </li>
                 ))}
               </ul>
-            ) : <p className="muted">Cap activitat recent de {categories[category].toLowerCase()} disponible.</p>}
+            ) : offset !== null ? <p>No hi ha activitats pendents d’aquest tipus en aquest bloc.</p> : <p className="muted">Cap activitat recent de {categories[category].toLowerCase()} disponible.</p>}
+            <ErrorBox text={activityError}/>
+            {(buffered || offset!==null || activityError) && <button className="secondary" disabled={loadingMore}
+              onClick={()=>{
+                if(!buffered) void loadBlock(offset ?? 0);
+                if(!activityError && (matches?.length ?? 0)>=limits[category])
+                  setLimits(old=>({...old,[category]:old[category]+10}));
+              }}>{loadingMore?"Carregant…":activityError?"Torna-ho a provar":"Carrega més activitats"}</button>}
+            {!buffered && offset===null && !!visible?.length && <p className="small muted">Final de les activitats disponibles.</p>}
           </div>
           <div className="actions">
             <button type="button" className="secondary" onClick={close}>Tanca</button>

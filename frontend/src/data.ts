@@ -76,6 +76,7 @@ export type Attachment = {
 export type Entry = {
   document: Doc;
   revision: number;
+  fit_import?: boolean;
   garmin_import?: boolean;
   attachments: Attachment[];
   comparisons: Record<
@@ -103,6 +104,8 @@ export const metrics: Record<string, [string, string, number, number]> = {
   pace_best_s_km: ["Millor ritme", "s/km", 0, 7200],
   incline_max_pct: ["Pendent màxim de cinta", "%", -30, 50],
   elevation_gain_m: ["Desnivell positiu", "m", 0, 20000],
+  power_avg_w: ["Potència mitjana","W",0,5000],
+  power_max_w: ["Potència màxima","W",0,5000],
   cadence_spm: ["Cadència", "passos/min", 0, 300],
   stride_m: ["Longitud de passa", "m", 0, 5],
   vertical_oscillation_cm: ["Oscil·lació vertical", "cm", 0, 30],
@@ -120,6 +123,7 @@ export const labels: Record<string, string> = {
   mixed: "Punt a revisar",
   unfavorable: "Desfavorable",
   neutral: "Sense valoració",
+  fit: "Fitxer FIT",
   garmin: "Garmin",
   treadmill: "Cinta",
   strength: "Força",

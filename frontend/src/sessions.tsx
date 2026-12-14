@@ -1,3 +1,4 @@
+import { WorkoutActions } from "./workout-actions";
 import { useState } from "react";
 import { GarminDetail } from "./garmin-detail";
 import {
@@ -7,8 +8,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowUpDown,
-  Pencil,
-  Trash2,
   Weight,
   Download,
   X,
@@ -613,14 +612,12 @@ function TextRow({ label, value }: { label: string; value?: string | null }) {
   );
 }
 export function Detail({ identifier }: { identifier: string }) {
-  const { athleteId, readOnly } = useSport();
+  const { athleteId } = useSport();
   const { data: entry, error } = useLoad<Entry>("/workouts/" + identifier);
-  const [confirm, setConfirm] = useState(false),
-    [deleteError, setDeleteError] = useState(""),
-    [image, setImage] = useState<{ id: string; name: string } | null>(null);
+  const [image, setImage] = useState<{ id: string; name: string } | null>(null);
   if (error) return <ErrorBox text={error} />;
   if (!entry) return <Loading />;
-  if (entry.garmin_import) return <GarminDetail key={`${athleteId}-${identifier}`} identifier={identifier} />;
+  if (entry.garmin_import || entry.fit_import) return <GarminDetail entry={entry} key={`${athleteId}-${identifier}`} identifier={identifier} />;
   const d = entry.document;
   const category = (title: string, keys: string[]) => (
     <section className="panel detail-panel">
@@ -661,22 +658,7 @@ export function Detail({ identifier }: { identifier: string }) {
         eyebrow={labels[d.modality || "treadmill"]}
         title={dateFmt(d.local_date)}
         description={d.plan?.objective || "Objectiu no registrat"}
-        action={
-          <div className="actions">
-            {!readOnly && <a
-              className="button secondary"
-              href={`#/workouts/${identifier}/edit`}
-            >
-              <Pencil size={16} />
-              Edita
-            </a>}
-            <ExportMenu url={`/workouts/${identifier}/export`} />
-            {!readOnly && <button className="danger-button" onClick={() => setConfirm(true)}>
-              <Trash2 size={16} />
-              Suprimeix
-            </button>}
-          </div>
-        }
+        action={<WorkoutActions entry={entry} identifier={identifier}/>}
       />
       <Assessment entry={entry} />
       <section className="panel detail-panel">
@@ -690,7 +672,7 @@ export function Detail({ identifier }: { identifier: string }) {
         </div>
         <TextRow label="Procedència de la data" value={d.date_source} />
         <MetricRows
-          keys={["duration_s", "distance_m", "calories_kcal"]}
+          keys={["duration_s", "distance_m", "calories_kcal", "power_avg_w", "power_max_w"]}
           entry={entry}
         />
       </section>
@@ -867,48 +849,6 @@ export function Detail({ identifier }: { identifier: string }) {
           <p className="muted">No registrat</p>
         )}
       </section>
-      {!readOnly && confirm && (
-        <div className="modal-backdrop">
-          <section
-            className="modal panel"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="delete-title"
-          >
-            <h2 id="delete-title">Vols suprimir aquesta sessió?</h2>
-            <p>
-              Se suprimiran la sessió i els vincles amb els seus fitxers.
-              Aquesta acció no es pot desfer.
-            </p>
-            <ErrorBox text={deleteError} />
-            <div className="actions">
-              <button
-                className="secondary"
-                autoFocus
-                onClick={() => setConfirm(false)}
-              >
-                Cancel·la
-              </button>
-              <button
-                className="danger-button"
-                onClick={async () => {
-                  try {
-                    await api(
-                      "/workouts/" + identifier + "?revision=" + entry.revision,
-                      { method: "DELETE" },
-                    );
-                    go("/workouts");
-                  } catch (e: any) {
-                    setDeleteError(e.message);
-                  }
-                }}
-              >
-                Suprimeix la sessió
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
       {image && (
         <div
           className="modal-backdrop"

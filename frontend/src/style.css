@@ -1976,3 +1976,46 @@ td a {
 @media (max-width: 355px) {
   .garmin-metrics, .compact-session .results-grid, .garmin-detail-tabs { grid-template-columns: 1fr; }
 }
+
+.tone-distance { --tone: #18764a; }
+.tone-red { --tone: #c03260; }
+.tone-stride { --tone: #8744b7; }
+.tone-contact { --tone: #896700; }
+.tone-vertical { --tone: #4a60bc; }
+[data-theme=dark] .tone-distance { --tone: #55c98a; }
+[data-theme=dark] .tone-red { --tone: #ef7897; }
+[data-theme=dark] .tone-stride { --tone: #bc91ed; }
+[data-theme=dark] .tone-contact { --tone: #d4bc6a; }
+[data-theme=dark] .tone-vertical { --tone: #8da7f4; }
+[data-theme=dark] .tone-violet { --tone: #a18deb; }
+[data-theme=dark] .tone-blue { --tone: #60a5fa; }
+[data-theme=dark] .tone-orange { --tone: #f5aa50; }
+[data-theme=dark] .tone-teal { --tone: #42c9be; }
+.workout-actions { position:relative; flex:none; }
+.workout-actions summary { list-style:none; }
+.workout-actions > div.panel {
+  position:absolute; z-index:12; top:calc(100% + .5rem); right:0;
+  padding:.65rem; width:min(21rem, 90vw); box-shadow:0 12px 40px #09172b26;
+}
+.workout-actions :is(a,button) {
+  display:flex; text-align:left; justify-content:flex-start; align-items:center;
+  width:100%; gap:.75rem; padding:.75rem; font-size:.88rem; border-radius:.6rem;
+}
+.workout-actions :is(a,button):hover { background:var(--soft); }
+.workout-actions svg { width:18px; height:18px; flex:none; }
+.workout-actions .remove { color:var(--red); }
+.workout-actions .eyebrow { padding:.65rem; margin:0; font-size:.7rem; }
+.workout-actions .remove + .eyebrow { border-top:1px solid var(--line); }
+.category-nav h2 { font-size:1.12rem; }
+.category-nav select { margin-top:.85rem; }
+@media(max-width:700px){
+  .workout-actions { width:100%; }
+  .workout-actions summary { width:100%; }
+  .workout-actions > div.panel { width:100%; }
+  .garmin-series h3 { flex-wrap:wrap; }
+}
+
+.sport-trends h2 { display:flex; align-items:center; gap:.65rem; margin:2rem 0 1rem; }
+.sport-trends h2 svg { color:var(--tone); }
+.sport-trends .two-col { gap:1rem; margin-block:1rem; }
+.workout-actions summary::-webkit-details-marker { display:none; }
