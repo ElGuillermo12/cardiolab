@@ -1,3 +1,4 @@
+import { Dumbbell, Footprints, Zap } from "lucide-react";
 import { useState } from "react";
 import {
   api,
@@ -7,7 +8,6 @@ import {
   go,
   labels,
   metrics,
-  formatMetric,
   formatMetricValue,
   formatDuration,
   today,
@@ -259,7 +259,7 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
     [first, setFirst] = useState(""),
     [second, setSecond] = useState(""),
     [version, setVersion] = useState(0);
-  const { data: s, error } = useLoad<any>(
+  const { data: report, error } = useLoad<any>(
     "/statistics?" +
       new URLSearchParams({
         ...(start ? { start } : {}),
@@ -267,6 +267,8 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
       }),
     version,
   );
+  const s = report?.treadmill;
+  const rows = report?.sport_evolution || [];
   const { data: entries } = useLoad<Entry[]>("/workouts", version);
   const a = entries?.find((e) => e.document.id === first),
     b = entries?.find((e) => e.document.id === second);
@@ -297,7 +299,7 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
       <Heading
         eyebrow="Dades que expliquen el recorregut"
         title="Estadístiques"
-        description="Volum, continuïtat i evolució. Sense quotes setmanals obligatòries."
+        description="Evolució de la cinta. Consulta el pes i la força al final de la pàgina."
       />
       <section className="panel history-controls">
         <PeriodFilters
@@ -319,16 +321,13 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
         <>
           <div className="dashboard-stats">
             <Stat
-              label="Sessions"
+              label="Sessions de cinta"
               value={fmt(s.volume.sessions, 0)}
-              note="Totes les sessions del període"
+              note="Sessions de cinta del període"
             />
             <Stat
               label="Durada total"
-              value={fmt(
-                s.volume.duration_s == null ? null : s.volume.duration_s / 60,
-              )}
-              unit="min"
+              value={formatDuration(s.volume.duration_s)}
               note={`${s.volume.duration_s_coverage} de ${s.volume.sessions} sessions amb durada`}
             />
             <Stat
@@ -341,41 +340,8 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
               note={`${s.volume.distance_m_coverage} de ${s.volume.sessions} sessions amb distància`}
             />
           </div>
-          <div className="two-col">
-            <Plot
-              title="Durada per sessió"
-              labels={e.map((d: any) => shortDate(d.date))}
-              series={[
-                {
-                  label: "Durada",
-                  data: e.map((d: any) =>
-                    d.duration_s == null ? null : d.duration_s / 60,
-                  ),
-                },
-              ]}
-              unit="min"
-              onPoint={point}
-              note="Un buit indica que la durada no s’ha registrat."
-            />
-            <Plot
-              title="Distància per sessió"
-              labels={e.map((d: any) => shortDate(d.date))}
-              series={[
-                {
-                  label: "Distància",
-                  data: e.map((d: any) =>
-                    d.distance_m == null ? null : d.distance_m / 1000,
-                  ),
-                  color: "#13a38b",
-                },
-              ]}
-              unit="km"
-              onPoint={point}
-              note="Cobertura indicada al resum del període."
-            />
-          </div>
           <div className="section-heading">
-            <h2>Volum d’entrenament</h2>
+            <h2>Volum de cinta</h2>
             <div className="segmented">
               <button
                 className={group === "weekly" ? "active" : ""}
@@ -466,7 +432,7 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
                     <h3>{label}</h3>
                     <strong>
                       {k === "duration_s"
-                        ? formatDuration(diff.absolute, true)
+                        ? formatDuration(diff.absolute)
                         : `${fmt(diff.absolute == null ? null : diff.absolute / Number(divisor))} ${unit}`}
                     </strong>
                     <p className="muted">
@@ -487,7 +453,10 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
               })}
             </div>
           </section>
+          <SportTrends rows={rows} part="running"/>
           <h2>Caminar, córrer i continuïtat</h2>
+          <SportTrends rows={rows} part="movement"/>
+          {e.some((v:any)=>v.walk_s!=null || v.run_s!=null || v.longest_run_s!=null) && <>
           <div className="two-col">
             <Plot
               title="Minuts confirmats per activitat"
@@ -527,6 +496,7 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
               note="Una pausa o un buit desconegut interromp la continuïtat. El zero requereix evidència."
             />
           </div>
+          </>}
           <section className="panel detail-panel">
             <h2>Resposta cardíaca a càrregues comparables</h2>
             <p className="muted">
@@ -541,7 +511,7 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
                     <h3>
                       {labels[g.modality]} · {labels[g.activity]} ·{" "}
                       {fmt(g.speed_kmh)} km/h ·{" "}
-                      {fmt(g.incline_pct)} % · {fmt(g.duration_s / 60)} min
+                      {fmt(g.incline_pct)} % · {formatDuration(g.duration_s)}
                     </h3>
                     <p>
                       {g.count} blocs · FC mitjana ponderada:{" "}
@@ -584,24 +554,7 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
               </p>
             )}
           </section>
-          <Plot
-            title="Freqüència cardíaca registrada"
-            labels={s.heart_descriptive.map((d: any) => shortDate(d.date))}
-            series={[
-              {
-                label: "FC mitjana",
-                data: s.heart_descriptive.map((d: any) => d.hr_avg_bpm),
-              },
-              {
-                label: "FC màxima",
-                data: s.heart_descriptive.map((d: any) => d.hr_max_bpm),
-                color: "#df6473",
-              },
-            ]}
-            unit="bpm"
-            onPoint={(i) => go(workoutPath(s.heart_descriptive[i].id, athleteId))}
-            note="Valors descriptius. Les càrregues de sessions diferents poden no ser comparables."
-          />
+          <SportTrends rows={rows} part="power"/>
           <section className="panel detail-panel">
             <h2>Compara dues sessions</h2>
             <div className="two-col">
@@ -613,12 +566,15 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
                   {label}
                   <select
                     value={value}
-                    onChange={(ev) => setter(ev.target.value)}
+                    onChange={(ev) => {
+                      setter(ev.target.value);
+                      if (setter===setFirst) setSecond("");
+                    }}
                   >
                     <option value="">Selecciona una sessió</option>
-                    {entries?.map((x) => (
+                    {entries?.filter(x=>setter===setFirst || !a || (a.document.modality===x.document.modality && x.document.id!==first)).map((x) => (
                       <option key={x.document.id} value={x.document.id}>
-                        {dateFmt(x.document.local_date)} ·{" "}
+                        {labels[x.document.modality || "treadmill"]} · {dateFmt(x.document.local_date)} ·{" "}
                         {x.document.plan?.objective || "Objectiu no registrat"}{" "}
                         · {x.document.id.slice(-6)}
                       </option>
@@ -647,8 +603,10 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
                       {Object.entries(metrics).map(([k, [label]]) => (
                         <tr key={k}>
                           <th>{label}</th>
-                          <td>{formatMetric(a.document, k)}</td>
-                          <td>{formatMetric(b.document, k)}</td>
+                          <td>{formatMetricValue(k, comparison?.[k]?.first, true)}
+                            {comparison?.[k]?.first_reading?.kind === "calculated" && " · Càlcul"}</td>
+                          <td>{formatMetricValue(k, comparison?.[k]?.second, true)}
+                            {comparison?.[k]?.second_reading?.kind === "calculated" && " · Càlcul"}</td>
                           <td>
                             {formatMetricValue(k, comparison?.[k]?.difference, true)}
                           </td>
@@ -669,16 +627,75 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
             )}
           </section>
           <WeightHistory
-            weights={s.weights}
-            weightChange={s.weight_change_kg}
+            weights={report.weights}
+            weightChange={report.weight_change_kg}
             filtered
             onChange={() => {
               setVersion((v) => v + 1);
               refresh();
             }}
           />
+          <SportTrends rows={rows} part="strength"/>
         </>
       )}
     </>
   );
+}
+
+type SportPoint = { id:string; date:string; modality:string; manual_distance?:boolean; metrics:Record<string,number> };
+function SportTrends({rows,part}: {rows:SportPoint[]; part:"running"|"movement"|"power"|"strength"}) {
+  const {athleteId} = useSport();
+  const running = rows.filter(r=>r.modality==="treadmill");
+  const strength = rows.filter(r=>r.modality==="strength");
+  const dark = document.documentElement.dataset.theme==="dark";
+  const colors = dark ? ["#a18deb","#55c98a","#ef7897","#60a5fa","#f5aa50","#42c9be","#bc91ed","#d4bc6a","#8da7f4"]
+    : ["#5653d8","#18764a","#c03260","#2069bf","#ba560e","#008477","#8744b7","#896700","#4a60bc"];
+  function plot(title:string, unit:string, fields:[string,string,number][], divisor=1, items=running, note?:string) {
+    if(!items.some(row=>fields.some(([key])=>row.metrics[key]!=null))) return null;
+    return <Plot title={title} unit={unit} note={note}
+      labels={items.map(row=>shortDate(row.date))}
+      series={fields.map(([key,label,color])=>({label,color:colors[color],
+        data:items.map(row=>row.metrics[key]==null?null:row.metrics[key]/divisor)}))}
+      onPoint={i=>go(workoutPath(items[i].id,athleteId))}/>;
+  }
+  const heart = (items:SportPoint[])=>plot("Freqüència cardíaca","bpm",[["hr_avg_bpm","FC mitjana",2],["hr_max_bpm","FC màxima",6]],1,items);
+  const known = strength.filter(r=>r.metrics.duration_s!=null);
+  return <section className="sport-trends">
+    {part==="running" && <>
+    <h2 className="tone-distance"><Footprints/> Cinta · {running.length} {running.length===1?"sessió":"sessions"}</h2>
+    {!running.length ? <p className="muted">No hi ha sessions de cinta en aquest període.</p> : <>
+      <div className="two-col">
+        {plot("Durada per sessió","min",[["duration_s","Durada",0]],60)}
+        {plot("Distància per sessió","km",[["distance_m","Distància",1]],1000,running,
+          running.some(r=>r.manual_distance)?"Inclou totals de cinta corregits al rellotge.":undefined)}
+        {plot("Velocitat","km/h",[["speed_avg_kmh","Mitjana",3],["speed_max_kmh","Màxima",8]])}
+        {plot("Ritme mitjà","min/km",[["pace_avg_s_km","Ritme",3]],60)}
+      </div>
+      <h2 className="tone-red">Freqüència cardíaca i zones</h2>
+      <div className="two-col">
+        {heart(running)}
+        {plot("Temps per zona cardíaca","min",Array.from({length:5},(_,i)=>["zone_"+(i+1)+"_s","Z"+(i+1),[3,5,7,4,2][i]]),60)}
+      </div>
+    </>}
+    </>}
+    {part==="movement" && <div className="two-col">
+        {plot("Temps classificat pel rellotge","min",[["walk_s","Caminant",5],["run_s","Corrent",0]],60)}
+        {plot("Distància classificada pel rellotge","km",[["walk_m","Caminant",5],["run_m","Corrent",0]],1000)}
+      </div>}
+      {part==="power" && running.some(r=>["power_avg_w","power_max_w","cadence_spm","stride_m","ground_contact_ms","vertical_oscillation_cm","vertical_ratio_pct"].some(k=>r.metrics[k]!=null)) && <>
+        <h2 className="tone-orange"><Zap/>Potència i dinàmica de cursa</h2>
+        <div className="two-col">
+          {plot("Potència","W",[["power_avg_w","Mitjana",4],["power_max_w","Màxima",7]])}
+          {plot("Cadència","passos/min",[["cadence_spm","Cadència",5]])}
+          {plot("Longitud del pas","m",[["stride_m","Longitud",6]])}
+          {plot("Contacte amb el terra","ms",[["ground_contact_ms","Contacte",7]])}
+          {plot("Oscil·lació vertical","cm",[["vertical_oscillation_cm","Oscil·lació",8]])}
+          {plot("Ràtio vertical","%",[["vertical_ratio_pct","Ràtio",0]])}
+        </div></>}
+    {part==="strength" && strength.length>0 && <>
+      <h2 className="tone-orange"><Dumbbell/> Força · {strength.length} {strength.length===1?"sessió":"sessions"}</h2>
+      <p className="muted">Durada acumulada · {known.length?formatDuration(known.reduce((sum,r)=>sum+r.metrics.duration_s,0)):"No registrada"}</p>
+      <div className="two-col">{plot("Durada de força","min",[["duration_s","Durada",0]],60,strength)}{heart(strength)}</div>
+    </>}
+  </section>;
 }

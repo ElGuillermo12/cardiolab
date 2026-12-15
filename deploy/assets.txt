@@ -1,2 +1,3 @@
-deploy/web/assets/index-CbHNpyF1.js
-deploy/web/assets/index-sx1X_cvC.css
+deploy/web/assets/garmin-detail-D29Dx8x3.js
+deploy/web/assets/index-BQZuF3Fg.js
+deploy/web/assets/index-ouO5gW92.css

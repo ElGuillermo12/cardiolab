@@ -7,6 +7,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from datetime import date as Date
+from typing import Literal
 from fastapi import (
     FastAPI,
     Request,
@@ -30,10 +31,12 @@ from .db import (
     LoginSession,
     Weight,
     Training,
+    GarminImport,
     Attachment,
     Receipt,
     engine,
 )
+from .metric_readings import archive_data, resolve_workout
 from .domain import (
     Model,
     Workout,
@@ -58,7 +61,8 @@ from .accounts import account_view, router as users_router
 from .demo import ensure_demo
 from .files import validate_file, store_file, ROOT, MAX_FILE, MAX_TOTAL
 from .garmin import router as garmin_router
-from .stats import statistics
+from .garmin_import import router as garmin_import_router
+from .stats import statistics, sport_evolution
 
 
 class UploadRoute(APIRoute):
@@ -107,6 +111,7 @@ app = FastAPI(
 app.router.route_class = UploadRoute
 app.include_router(users_router)
 app.include_router(garmin_router)
+app.include_router(garmin_import_router)
 
 
 @app.middleware("http")
@@ -379,8 +384,20 @@ def attachment_dict(a):
     }
 
 
-def view(db, row):
+def import_archives(db, space_id, identifiers):
+    return dict(db.execute(
+        select(GarminImport.training_id, GarminImport.archive).where(
+            GarminImport.space_id == space_id,
+            GarminImport.training_id.in_(identifiers),
+        )
+    ).all())
+
+
+def view(db, row, archive=None):
     doc = row.document
+    targets = (doc.get("plan") or {}).get("targets", {})
+    resolved, provenance = resolve_workout(doc, archive_data(archive)) if targets else (doc, {})
+    readings = resolved["resultado"]["metrics"]
     return {
         "document": doc,
         "revision": row.revision,
@@ -396,9 +413,13 @@ def view(db, row):
             )
         ],
         "comparisons": {
-            key: compare(metric_value(doc, key), target)
-            for key, target in (doc.get("plan") or {}).get("targets", {}).items()
-            if target
+            key: {
+                **compare(metric_value(resolved, key), target),
+                "value": metric_value(resolved, key),
+                "reading": readings.get(key),
+                "provenance": provenance.get(key),
+            }
+            for key, target in targets.items() if target
         },
         "activity": activity_summary(doc),
     }
@@ -436,6 +457,12 @@ def upload_bytes(files):
     return [(upload.filename or "", upload.file.read(MAX_FILE + 1)) for upload in files]
 
 
+def doc_is_garmin_import(db, row):
+    return bool(db.scalar(select(GarminImport.training_id).where(
+        GarminImport.space_id == row.space_id, GarminImport.training_id == row.id,
+    )))
+
+
 def prepare(
     document, raw_files, imported, removed, db, space_id, expected_revision=None
 ):
@@ -465,6 +492,8 @@ def prepare(
         warnings.append(
             "L’identificador de Garmin ja existeix: es corregirà la sessió existent."
         )
+    if existing and doc_is_garmin_import(db, existing):
+        fail(409, "Els resultats importats són de només lectura.")
     if expected_revision is not None and expected_revision != (
         existing.revision if existing else 0
     ):
@@ -673,7 +702,10 @@ def save_workout(
         return answer
 
 
-def selection(db, space_id, start=None, end=None, day=None, order="desc"):
+Modality = Literal["treadmill", "strength", "outdoor"]
+
+
+def selection(db, space_id, start=None, end=None, day=None, order="desc", modality=None):
     if start and end and start > end:
         fail(422, "La data inicial no pot ser posterior a la final.")
     stmt = select(Training).where(Training.space_id == space_id)
@@ -684,7 +716,7 @@ def selection(db, space_id, start=None, end=None, day=None, order="desc"):
     if day:
         stmt = stmt.where(Training.local_date == day)
     return sorted(
-        db.scalars(stmt),
+        (row for row in db.scalars(stmt) if not modality or row.document.get("modality", "treadmill") == modality),
         key=lambda row: (row.local_date, row.document.get("local_time") or "", row.id),
         reverse=order != "asc",
     )
@@ -696,14 +728,15 @@ def workouts(
     start: date | None = None,
     end: date | None = None,
     day: date | None = None,
-    order: str = "desc",
+    order: Literal["asc", "desc"] = "desc",
+    modality: Modality | None = None,
     athlete_id: int | None = None,
 ):
     with SessionLocal() as db:
         _, space = sport_target(db, auth, athlete_id)
-        return [
-            view(db, row) for row in selection(db, space.id, start, end, day, order)
-        ]
+        rows = selection(db, space.id, start, end, day, order, modality)
+        archives = import_archives(db, space.id, [row.id for row in rows if row.document.get("plan")])
+        return [view(db, row, archives.get(row.id)) for row in rows]
 
 
 CSV_COLUMNS = [
@@ -724,6 +757,7 @@ LABELS = {
     "unfavorable": "Desfavorable",
     "neutral": "Sense valoració",
     "garmin": "Garmin",
+    "fit": "Fitxer FIT",
     "treadmill": "Cinta",
     "user": "Usuari",
     "calculated": "Càlcul",
@@ -742,10 +776,11 @@ def safe_csv(value):
     )
 
 
-def export_rows(rows, format, single=False):
+def export_rows(db, rows, format, single=False):
     if format not in ["json", "csv"]:
         fail(422, "Tria el format CSV o JSON.")
-    docs = [r.document for r in rows]
+    archives = import_archives(db, rows[0].space_id, [row.id for row in rows]) if rows else {}
+    docs = [resolve_workout(row.document, archive_data(archives.get(row.id)))[0] for row in rows]
     filename = "cardiolab-sessio" if single else "cardiolab-sessions"
     if format == "json":
         data = docs[0] if single else {"schema_version": 1, "sessions": docs}
@@ -822,11 +857,13 @@ def export_all(
     start: date | None = None,
     end: date | None = None,
     day: date | None = None,
+    order: Literal["asc", "desc"] = "desc",
+    modality: Modality | None = None,
     athlete_id: int | None = None,
 ):
     with SessionLocal() as db:
         _, space = sport_target(db, auth, athlete_id)
-        return export_rows(selection(db, space.id, start, end, day), format)
+        return export_rows(db, selection(db, space.id, start, end, day, order, modality), format)
 
 
 @app.get("/api/workouts/{identifier}", summary="Consulta el detall d’una sessió")
@@ -836,7 +873,10 @@ def get_workout(identifier: str, auth: Auth, athlete_id: int | None = None):
         row = db.get(Training, (space.id, identifier))
         if not row:
             fail(404, "No s’ha trobat la sessió.")
-        return view(db, row)
+        stored = db.get(GarminImport, (space.id, identifier))
+        archived = stored is not None
+        return {**view(db, row, stored.archive if archived else None), "garmin_import": archived and bool(row.garmin_id),
+                "fit_import": archived and not row.garmin_id}
 
 
 @app.get("/api/workouts/{identifier}/export", summary="Exporta una sessió")
@@ -848,7 +888,7 @@ def export_workout(
         row = db.get(Training, (space.id, identifier))
         if not row:
             fail(404, "No s’ha trobat la sessió.")
-        return export_rows([row], format, True)
+        return export_rows(db, [row], format, True)
 
 
 @app.delete(
@@ -921,9 +961,15 @@ def stats(
                 .order_by(Training.local_date, Training.id)
             )
         ]
-        return statistics(
-            docs, weight_history(db, space.id), start, end, today=reference
+        result = statistics(docs, weight_history(db, space.id), start, end, today=reference)
+        result["treadmill"] = statistics(
+            [d for d in docs if d.get("modality", "treadmill") == "treadmill"],
+            [], start, end, today=reference
         )
+        selected = [d for d in docs if start.isoformat() <= d["local_date"] <= end.isoformat()]
+        archives = import_archives(db, space.id, [d["id"] for d in selected])
+        result["sport_evolution"] = sport_evolution(selected, archives)
+        return result
 
 
 @app.get("/api/metrics", summary="Consulta les mètriques i unitats del contracte")
@@ -967,15 +1013,18 @@ def compare_sessions(
         b = db.get(Training, (space.id, second))
         if not a or not b:
             fail(404, "No s’ha trobat una de les sessions.")
-        return {
-            key: {
-                "first": metric_value(a.document, key),
-                "second": metric_value(b.document, key),
-                "difference": metric_value(b.document, key)
-                - metric_value(a.document, key)
-                if metric_value(a.document, key) is not None
-                and metric_value(b.document, key) is not None
-                else None,
+        archives = import_archives(db, space.id, [first, second])
+        documents = [resolve_workout(row.document, archive_data(archives.get(row.id))) for row in (a, b)]
+        result = {}
+        for key in METRICS:
+            left, right = (metric_value(doc, key) for doc, _ in documents)
+            result[key] = {
+                "first": left,
+                "second": right,
+                "difference": right - left if left is not None and right is not None else None,
+                "first_reading": documents[0][0]["resultado"]["metrics"].get(key),
+                "second_reading": documents[1][0]["resultado"]["metrics"].get(key),
+                "first_provenance": documents[0][1].get(key),
+                "second_provenance": documents[1][1].get(key),
             }
-            for key in METRICS
-        }
+        return result

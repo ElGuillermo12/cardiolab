@@ -10,9 +10,13 @@ Registre privat d’entrenaments cardiovasculars, íntegrament en català (`ca-E
 - Exportació individual, del filtre o completa a CSV/JSON. Estadístiques calculades al backend amb setmanes sense activitat, trot confirmat, resposta cardíaca comparable, comparació de sessions i evolució del pes.
 - Disseny adaptable, tema clar/fosc persistent, unitats i formats catalans. Els textos aportats per l’usuari es conserven literalment.
 
-Garmin Connect permet desar i provar una clau personal des de Dades d’usuari. [Configuració del secret al VPS i prova de connexió](docs/garmin-connect.md).
+Garmin Connect permet importar sessions de cinta i força i consultar-les sense tornar a connectar amb Garmin. Al menú **Accions** de cada activitat importada pots descarregar el JSON complet, el FIT original i un ZIP amb totes les taules CSV. Cada taula també permet descarregar el seu CSV. [Configuració del secret i prova de connexió](docs/garmin-connect.md) · [Format de l’exportació per a l’entrenador](docs/garmin-connect.md#exportació-per-a-lentrenador).
 
-No s’inclouen IA, MCP, PWA, temporitzador, sincronització amb Garmin ni lectura automàtica de FIT, CSV o captures. [Origen dels gràfics i de les dades visibles](docs/origen-dades.md), [contracte JSON](docs/contracte-json.md), [criteris estadístics](docs/estadistiques.md) i [estat de verificació](docs/verificacio.md).
+Inici i Estadístiques destaquen la cinta. L’última sessió pot ser de qualsevol modalitat. A Entrenaments, **Tot**, **Cinta** i **Força** filtren la llista, el calendari i l’exportació del filtre actual. Amb Garmin configurat i vigent, **Registra una sessió** obre el selector una vegada. La introducció manual admet durada en hores, minuts i segons, distància en km i ritme en minuts i segons per km.
+
+A **Registra una sessió → Puja fitxers** pots importar un FIT individual. El menú **Accions** permet afegir un [pla JSON opcional](docs/contracte-json.md#pla-i-objectius), eliminar una sessió o actualitzar els resultats d’una importació directa. El convidat pot consultar i exportar les sessions sintètiques de cinta i força. Les dades de mostra s’amplien automàticament en iniciar el backend. [Estadístiques per modalitat](docs/estadistiques.md#evolució-per-modalitat).
+
+No s’inclouen IA, MCP, PWA, temporitzador, sincronització automàtica amb Garmin ni lectura automàtica de CSV o captures. [Origen dels gràfics i de les dades visibles](docs/origen-dades.md), [contracte JSON](docs/contracte-json.md), [criteris estadístics](docs/estadistiques.md) i [estat de verificació](docs/verificacio.md).
 
 ## Fitxers i persistència
 
@@ -149,7 +153,7 @@ El web i l’API queden aturats mentre es fa la còpia. Consulta els [passos de 
 
 ## Actualització conservant BD i adjunts
 
-La versió de Garmin afegeix una migració sobre els volums existents i requereix reconstruir el backend. Configura el [secret de Garmin](docs/garmin-connect.md#secret-de-xifratge-al-vps) i segueix el procediment d’actualització de l’API que hi ha més avall.
+La versió de Garmin aplica la migració `006` sobre `005` en arrencar el backend nou. Afegeix la taula `garmin_imports` per al JSON i el FIT de les activitats importades. Les sessions existents continuen disponibles amb els seus adjunts. Si ja hi ha una clau de xifratge Garmin a `.env`, conserva-la. Si encara no has activat la integració, pots configurar-la amb el [procediment de Garmin](docs/garmin-connect.md#secret-de-xifratge-al-vps) quan la vulguis fer servir.
 
 El pas de la v1 de compte únic a la fase d’usuaris segueix la [reinstal·lació neta](#si-ja-hi-ha-cardiolab-v1-al-vps). A les versions posteriors, conserva els volums de la base de dades i dels adjunts.
 
@@ -166,22 +170,31 @@ Git actualitza els fitxers que Nginx ja està servint. Recarrega la pàgina per 
 
 ### Canvis a l’API, a la base de dades o a la configuració dels contenidors
 
-Fes la còpia **abans** de baixar la versió nova. Amb `--keep-stopped`, el web i l’API queden aturats després de completar la còpia i generar-ne el manifest. Així, Nginx comença a servir el frontend nou quan el backend ja ha aplicat les migracions i està saludable. Tria un directori de còpia nou.
+Fes la còpia **abans** d’aplicar l’actualització. Comprova que el repositori del VPS és a `production` i que els fitxers versionats són nets. El bloc desa també una còpia privada de la configuració local i verifica el manifest de la còpia abans de continuar. Amb `--keep-stopped`, el web i l’API queden aturats fins que el backend aplica les migracions.
 
 ```sh
 cd ~/cardiolab
-git status --short
 (
-  set -e
-  sh scripts/backup.sh --keep-stopped backups/abans-actualitzacio
-  git pull --ff-only
-  docker compose -f compose.yaml -f compose.prod.yaml config -q
-  docker compose -f compose.yaml -f compose.prod.yaml up -d --build --wait backend
-  docker compose -f compose.yaml -f compose.prod.yaml up -d --no-deps --force-recreate --wait web
+  set -eu
+  umask 077
+  test "$(git branch --show-current)" = production
+  test -z "$(git status --porcelain --untracked-files=no)"
+  git fetch origin production
+  git merge-base --is-ancestor HEAD origin/production
+  backup_dir="backups/abans-garmin-$(date +%Y%m%d-%H%M%S)"
+  sh scripts/backup.sh --keep-stopped "$backup_dir"
+  (cd "$backup_dir" && sha256sum -c manifest.txt)
+  install -m 600 .env "$backup_dir/config.env"
+  git pull --ff-only origin production
+  sh scripts/compose.sh config -q
+  sh scripts/compose.sh up -d --no-deps --build --wait backend
+  sh scripts/compose.sh exec -T backend alembic current
+  sh scripts/compose.sh up -d --no-deps --force-recreate --wait web
+  sh scripts/compose.sh ps
 )
-docker compose -f compose.yaml -f compose.prod.yaml ps
-docker compose -f compose.yaml -f compose.prod.yaml logs --tail=80 backend
 ```
+
+Per a la versió que introdueix Garmin complet, la consulta d’Alembic ha de mostrar `006 (head)`. Comprova el login, una sessió existent amb un adjunt i la comparació de sessions. Mantén la còpia de `.env` juntament amb la còpia de dades en un lloc privat.
 
 Si el script de la versió instal·lada encara no coneix `--keep-stopped`, substitueix la línia de còpia per `sh scripts/backup.sh backups/abans-actualitzacio` seguida de `docker compose -f compose.yaml -f compose.prod.yaml stop web backend` dins del mateix bloc. Si falla algun pas, consulta els registres i el [procediment de recuperació](#recuperació-duna-actualització-fallida).
 

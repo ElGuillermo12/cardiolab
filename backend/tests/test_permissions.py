@@ -83,10 +83,13 @@ def sample_snapshot(client):
     statistics = client.get("/api/statistics").json()
     assert (
         profile["initialized"]
-        and len(workouts) == len(weights) == 3
+        and len(workouts) == 6 and len(weights) == 3
         and len(files) == 1
     )
-    assert statistics["volume"]["sessions"] == 3
+    assert statistics["volume"]["sessions"] == 6
+    assert statistics["treadmill"]["volume"]["sessions"] == 4
+    for kind in ("treadmill", "strength"):
+        assert {bool(w["document"]["plan"]) for w in workouts if w["document"]["modality"] == kind} == {True, False}
     attachment = client.get(f"/api/attachments/{files[0]}")
     assert attachment.status_code == 200
     return profile, workouts, weights, attachment.content
@@ -95,6 +98,8 @@ def sample_snapshot(client):
 def assert_read_only(client, session_id, **params):
     for method, path, body in (
         ("PUT", "/api/me", PROFILE),
+        ("PUT", f"/api/workouts/{session_id}/plan", {"revision": 1, "plan": None}),
+        ("POST", f"/api/workouts/{session_id}/refresh", None),
         (
             "PUT",
             "/api/password",
@@ -112,7 +117,7 @@ def assert_read_only(client, session_id, **params):
             json=body,
             params={
                 **params,
-                **({"revision": 1} if path == f"/api/workouts/{session_id}" else {}),
+                **({"revision": 1} if path == f"/api/workouts/{session_id}" or path.endswith("/refresh") else {}),
             },
         )
         assert response.status_code == 403, (path, response.text)
@@ -423,6 +428,18 @@ def test_concurrent_guest_and_persistent_sample():
         g = login(stack, guest["username"])
         original = sample_snapshot(g)
         assert_read_only(g, "mostra-3")
+        assert_read_only(g, "garmin-80001")
+        for identifier in ("garmin-80001", "garmin-80002"):
+            path = f"/api/workouts/{identifier}/garmin"
+            assert g.get(path).json()["origin"] == "demo"
+            for fmt in ("json", "fit", "zip"):
+                assert g.get(path + "/export?format=" + fmt).status_code == 200
+        points = g.get("/api/statistics").json()["sport_evolution"]
+        example = next(p for p in points if p["id"] == "garmin-80001")
+        assert example["metrics"]["run_m"] == 1320
+        assert example["metrics"]["walk_s"] == 300
+        assert example["metrics"]["pace_avg_s_km"] == 500
+        assert example["metrics"]["zone_5_s"] == 0
         assert g.get("/api/users").status_code == 403
         assert (
             g.get("/api/sport-profile", params={"athlete_id": guest["id"]}).status_code

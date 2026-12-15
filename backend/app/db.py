@@ -16,6 +16,7 @@ from sqlalchemy import (
     UniqueConstraint,
     event,
 )
+from sqlalchemy.dialects.mysql import LONGBLOB
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
 
@@ -178,3 +179,18 @@ class Receipt(Base):
     digest: Mapped[str] = mapped_column(String(64))
     training_id: Mapped[str] = mapped_column(String(80))
     response: Mapped[dict] = mapped_column(JSON)
+
+
+class GarminImport(Base):
+    __tablename__ = "garmin_imports"
+    space_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    training_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    archive: Mapped[bytes] = mapped_column(LargeBinary().with_variant(LONGBLOB(), "mysql", "mariadb"))
+    fit: Mapped[bytes] = mapped_column(LargeBinary().with_variant(LONGBLOB(), "mysql", "mariadb"))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["space_id", "training_id"],
+            ["trainings.space_id", "trainings.id"],
+            ondelete="CASCADE",
+        ),
+    )

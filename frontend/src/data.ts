@@ -76,10 +76,12 @@ export type Attachment = {
 export type Entry = {
   document: Doc;
   revision: number;
+  fit_import?: boolean;
+  garmin_import?: boolean;
   attachments: Attachment[];
   comparisons: Record<
     string,
-    { difference: number | null; status: string; label: string }
+    { value?: number | null; reading?: Metric | null; difference: number | null; status: string; label: string }
   >;
   activity: {
     walk_s: number | null;
@@ -94,6 +96,10 @@ export const metrics: Record<string, [string, string, number, number]> = {
   duration_s: ["Durada", "s", 0, 86400],
   distance_m: ["Distància", "m", 0, 500000],
   calories_kcal: ["Calories estimades", "kcal", 0, 20000],
+  hr_min_bpm: ["FC mínima", "bpm", 20, 260],
+  resp_avg_bpm: ["Respiració mitjana", "respiracions/min", 0, 200],
+  resp_min_bpm: ["Respiració mínima", "respiracions/min", 0, 200],
+  resp_max_bpm: ["Respiració màxima", "respiracions/min", 0, 200],
   hr_avg_bpm: ["FC mitjana", "bpm", 20, 260],
   hr_max_bpm: ["FC màxima", "bpm", 20, 260],
   speed_avg_kmh: ["Velocitat mitjana", "km/h", 0, 60],
@@ -102,6 +108,8 @@ export const metrics: Record<string, [string, string, number, number]> = {
   pace_best_s_km: ["Millor ritme", "s/km", 0, 7200],
   incline_max_pct: ["Pendent màxim de cinta", "%", -30, 50],
   elevation_gain_m: ["Desnivell positiu", "m", 0, 20000],
+  power_avg_w: ["Potència mitjana","W",0,5000],
+  power_max_w: ["Potència màxima","W",0,5000],
   cadence_spm: ["Cadència", "passos/min", 0, 300],
   stride_m: ["Longitud de passa", "m", 0, 5],
   vertical_oscillation_cm: ["Oscil·lació vertical", "cm", 0, 30],
@@ -119,8 +127,10 @@ export const labels: Record<string, string> = {
   mixed: "Punt a revisar",
   unfavorable: "Desfavorable",
   neutral: "Sense valoració",
+  fit: "Fitxer FIT",
   garmin: "Garmin",
   treadmill: "Cinta",
+  strength: "Força",
   outdoor: "Exterior",
   user: "Usuari",
   calculated: "Càlcul",
@@ -159,20 +169,13 @@ export const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 export const val = (d: Doc, k: string) => d.resultado.metrics[k]?.value;
-export const formatDuration = (
-  seconds: number | null | undefined,
-  fractionalMinutes = false,
-) => {
-  if (seconds == null) return "No registrat";
-  const absoluteMinutes = Math.abs(seconds) / 60;
-  const totalMinutes = fractionalMinutes
-    ? Math.round(absoluteMinutes * 100) / 100
-    : Math.floor(absoluteMinutes);
-  const hours = Math.floor(totalMinutes / 60);
-  const minutes = fmt(totalMinutes % 60, fractionalMinutes ? 2 : 0);
-  const duration = hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`;
-  return seconds < 0 && totalMinutes > 0 ? `−${duration}` : duration;
-};
+export function formatDuration(seconds?: number | null, precise=false) {
+  if (seconds==null) return "No registrat";
+  const total = precise ? Number(Math.abs(seconds).toFixed(3)) : Math.floor(Math.abs(seconds)+1e-8);
+  const hours = Math.floor(total/3600);
+  return (seconds<0?"−":"") + (hours?hours+" h ":"") + Math.floor(total/60)%60+" min "+fmt(total%60,3)+" s";
+}
+
 export const formatMetricValue = (
   key: string,
   value: number | null | undefined,
@@ -180,6 +183,7 @@ export const formatMetricValue = (
 ) => {
   if (value == null) return "No registrat";
   const unit = metrics[key][1];
+  if (unit === "s/km") return formatDuration(value,true)+"/km";
   if (unit === "s") return formatDuration(value, fractionalMinutes);
   return `${fmt(value)} ${unit}`.trim();
 };
@@ -191,12 +195,13 @@ export const formatMetric = (d: Doc, k: string) => {
 export const formatTarget = (key: string, target: Target) => {
   const unit = metrics[key][1];
   const formatValue =
+    unit === "s/km" ? (v:number|null)=>formatDuration(v,true)+"/km" :
     unit === "s" ? (seconds: number | null) => formatDuration(seconds, true) : fmt;
   const values =
     target.kind === "range"
       ? `${formatValue(target.min)} – ${formatValue(target.max)}`
       : `${target.kind === "min" ? "≥ " : target.kind === "max" ? "≤ " : ""}${formatValue(target.value)}`;
-  return unit === "s" ? values : `${values} ${unit}`.trim();
+  return unit === "s" || unit==="s/km" ? values : `${values} ${unit}`.trim();
 };
 export const go = (route: string) => {
   window.location.hash = route;

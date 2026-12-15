@@ -10,7 +10,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import SecretStr, field_validator, model_validator
 from sqlalchemy import select
 
@@ -162,6 +162,8 @@ def read_key(auth: Auth):
             fail(503, UNAVAILABLE)
         if credential is None:
             fail(409, "Desa una clau de Garmin abans de provar la connexió.")
+        if credential.expires_on and credential.expires_on < local_date():
+            fail(422, "La clau de Garmin ha caducat. Revisa-la a Dades d’usuari.")
         encrypted = credential.encrypted_key
         try:
             key = cipher.decrypt(encrypted).decode("ascii")
@@ -204,11 +206,11 @@ def exchange(key):
     fail(503, "No s’ha pogut connectar amb Garmin Connect. Torna-ho a provar més tard.")
 
 
-def fetch_activities(token):
+def fetch_activities(token, offset=0):
     try:
         with closing(HTTPSConnection(TOKEN_HOST, timeout=TOKEN_TIMEOUT)) as connection:
             connection.request(
-                "GET", ACTIVITIES_PATH,
+                "GET", ACTIVITIES_PATH.replace("start=0", f"start={offset}"),
                 headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
             )
             with connection.getresponse() as response:
@@ -269,9 +271,11 @@ def activity_summaries(rows):
 
 
 @router.get("/activities", summary="Consulta les activitats recents de Garmin sense desar-les")
-def recent_activities(auth: Auth):
+def recent_activities(auth: Auth, offset: int = Query(0, ge=0)):
     key, encrypted = read_key(auth)
-    activities = activity_summaries(fetch_activities(exchange(key)))
+    token = exchange(key)
+    rows = fetch_activities(token, offset) if offset else fetch_activities(token)
+    activities = activity_summaries(rows)
     with SessionLocal() as db:
         account = athlete_account(db, auth)
         credential = db.get(GarminCredential, account.id)
@@ -283,4 +287,8 @@ def recent_activities(auth: Auth):
                 Training.garmin_id.in_(activity["id"] for activity in activities),
             )
         ))
-    return {"activities": [activity for activity in activities if activity["id"] not in linked]}
+    # Un bloc ple pot tenir continuació encara que tots els elements estiguin vinculats.
+    result = {"activities": [activity for activity in activities if activity["id"] not in linked]}
+    if len(rows) >= 30:
+        result["next_offset"] = offset + len(rows)
+    return result

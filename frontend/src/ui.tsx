@@ -1,6 +1,7 @@
+import { MetricTile } from "./workout-metrics";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
-import { Download, Activity, ArrowUpRight, FileQuestion } from "lucide-react";
+import { Download, Route, Footprints, Dumbbell, Mountain, FileQuestion } from "lucide-react";
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -19,7 +20,8 @@ import {
   ApiError,
   dateFmt,
   fmt,
-  formatMetric,
+  formatDuration,
+  formatMetric, formatMetricValue,
   formatTarget,
   go,
   labels,
@@ -38,7 +40,7 @@ ChartJS.register(
   Legend,
   Filler,
 );
-export function useLoad<T>(path: string, version = 0) {
+export function useLoad<T>(path: string | null, version = 0) {
   const { athleteId, onDenied } = useSport();
   const [data, setData] = useState<T | null>(null),
     [error, setError] = useState("");
@@ -46,6 +48,7 @@ export function useLoad<T>(path: string, version = 0) {
     let live = true;
     setData(null);
     setError("");
+    if (path === null) return;
     const request = new AbortController();
     api(withAthlete(path, athleteId), { signal: request.signal })
       .then((d) => {
@@ -155,6 +158,11 @@ export function ExportMenu({
     </details>
   );
 }
+function DistanceIcon() {
+  return <Route className="tone-distance" aria-hidden="true" size={18}
+    style={{color:"var(--tone)",verticalAlign:"middle",marginRight:6}}/>;
+}
+
 export function Stat({
   label,
   value,
@@ -168,7 +176,7 @@ export function Stat({
 }) {
   return (
     <div className="stat panel">
-      <p className="muted">{label}</p>
+      <p className="muted">{unit==="km" && <DistanceIcon/>}{label}</p>
       <div className="stat-value">
         {value} <span>{unit}</span>
       </div>
@@ -187,6 +195,8 @@ export function Assessment({ entry }: { entry: Entry }) {
 }
 export function SessionCard({ entry }: { entry: Entry }) {
   const { athleteId } = useSport();
+  const strength = entry.document.modality === "strength";
+  const Icon = strength ? Dumbbell : entry.document.modality === "outdoor" ? Mountain : Footprints;
   const d = entry.document,
     targets = Object.entries(d.plan?.targets || {}).filter(([, t]) => t);
   return (
@@ -197,15 +207,17 @@ export function SessionCard({ entry }: { entry: Entry }) {
         aria-label={`Consulta la sessió del ${dateFmt(d.local_date)}`}
       >
         <div className="card-top">
-          <span className="session-date">
-            <Activity size={17} />
-            {dateFmt(d.local_date)}
-            {d.local_time && ` · ${d.local_time.slice(0, 5)}`}
-          </span>
-          <span className="badge">{labels[d.status]}</span>
+          <div className={strength ? "session-type tone-orange" : "session-type tone-violet"}>
+            <span className="workout-icon"><Icon size={22} /></span>
+            <div>
+              <h3>{labels[d.modality || "treadmill"]}</h3>
+              <span className="session-date">{dateFmt(d.local_date)}{d.local_time && ` · ${d.local_time.slice(0, 5)}`}</span>
+            </div>
+          </div>
+          <span className={`badge ${d.status}`}>{labels[d.status]}</span>
         </div>
-        <div className="session-columns">
-          <div>
+        <div className={d.plan ? "session-columns" : "compact-session"}>
+          {d.plan && <div>
             <p className="eyebrow">Pla de la sessió</p>
             <h3>{d.plan?.objective || "Objectiu no registrat"}</h3>
             <p>{d.plan?.description || "No registrat"}</p>
@@ -221,21 +233,16 @@ export function SessionCard({ entry }: { entry: Entry }) {
                 ))}
               </div>
             )}
-          </div>
+          </div>}
           <div>
-            <h4>Resultats generals</h4>
+            {d.plan && <h4>Resultats generals</h4>}
             <dl className="results-grid">
-              {["duration_s", "distance_m", "hr_avg_bpm", "hr_max_bpm"].map(
-                (key) => (
-                  <div key={key}>
-                    <dt>{metrics[key][0]}</dt>
-                    <dd>{formatMetric(d, key)}</dd>
-                  </div>
-                ),
+              {["duration_s", strength ? "calories_kcal" : "distance_m", "hr_avg_bpm", "hr_max_bpm"].map(
+                (key) => <MetricTile key={key} name={key} value={d.resultado.metrics[key]?.value} />,
               )}
             </dl>
-            <h4>Resultats específics</h4>
-            {targets.length ? (
+            {targets.length > 0 && <h4>Resultats específics</h4>}
+            {targets.length > 0 &&
               targets.map(([key]) => {
                 const c = entry.comparisons[key];
                 return (
@@ -244,20 +251,18 @@ export function SessionCard({ entry }: { entry: Entry }) {
                     key={key}
                   >
                     <span>
-                      {metrics[key][0]} · {formatMetric(d, key)}
+                      {metrics[key][0]} · {c?.value != null ? formatMetricValue(key,c.value,true) : formatMetric(d, key)}
+                      {c?.reading?.kind === "calculated" && " · Càlcul"}
                     </span>
                     <small>{c?.label || "No registrat"}</small>
                   </div>
                 );
               })
-            ) : (
-              <p className="muted small">
-                No hi ha objectius estructurats per comparar.
-              </p>
-            )}
+            }
           </div>
         </div>
-        <Assessment entry={entry} />
+        {d.resultado.assessment ? <Assessment entry={entry} /> :
+          <p className="assessment-empty">Sense valoració</p>}
         <span className="sr-only">Obre el detall</span>
       </a>
     </article>
@@ -282,14 +287,28 @@ export function Plot({
   unit?: string;
   note?: string;
 }) {
+  const time = unit==="min" || unit==="min/km";
+  const display = (v:number|null) => v==null ? "No registrat" : time
+    ? formatDuration(v*60)+(unit==="min/km"?"/km":"") : fmt(v)+" "+unit;
+  const distance = unit==="km";
+  const [green,setGreen] = useState("#18764a");
+  useEffect(()=>{
+    if(!distance) return;
+    const root=document.documentElement;
+    const refresh=()=>setGreen(root.dataset.theme==="dark"?"#55c98a":"#18764a");
+    const observer=new MutationObserver(refresh);
+    observer.observe(root,{attributes:true,attributeFilter:["data-theme"]});
+    refresh();
+    return ()=>observer.disconnect();
+  },[distance]);
   const colors = ["#6366f1", "#13a38b", "#e78e44"];
   const data = {
     labels: xs,
     datasets: series.map((s, i) => ({
       ...s,
       data: xValues ? s.data.map((y, j) => ({ x: xValues[j], y })) : s.data,
-      borderColor: s.color || colors[i % 3],
-      backgroundColor: (s.color || colors[i % 3]) + (bar ? "bb" : "19"),
+      borderColor: distance && series.length===1 ? green : s.color || colors[i % 3],
+      backgroundColor: (distance && series.length===1 ? green : s.color || colors[i % 3]) + (bar ? "bb" : "19"),
       borderWidth: 2.5,
       pointRadius: 3,
       pointHoverRadius: 6,
@@ -311,7 +330,7 @@ export function Plot({
       },
       tooltip: {
         callbacks: {
-          label: (c: any) => `${c.dataset.label}: ${fmt(c.parsed.y)} ${unit}`,
+          label: (c: any) => `${c.dataset.label}: ${display(c.parsed.y)}`,
         },
       },
     },
@@ -333,8 +352,8 @@ export function Plot({
       y: {
         beginAtZero: bar,
         grid: { color: "#8290a51c" },
-        ticks: { color: "#8290a5" },
-        title: { display: !!unit, text: unit, color: "#8290a5" },
+        ticks: { color: "#8290a5", ...(time ? {callback:display, maxTicksLimit:5} : {}) },
+        title: { display: !!unit && !time, text: unit, color: "#8290a5" },
       },
     },
     onClick: (_: any, elements: any[]) => {
@@ -343,7 +362,7 @@ export function Plot({
   };
   return (
     <section className="panel chart-panel">
-      <h3>{title}</h3>
+      <h3>{distance && <DistanceIcon/>}{title}</h3>
       {xs.length && series.some((s) => s.data.some((v) => v !== null)) ? (
         <div
           className="chart"
@@ -372,7 +391,7 @@ export function Plot({
                 {series.map((s) => (
                   <th key={s.label}>
                     {s.label}
-                    {unit && ` (${unit})`}
+                    {!time && unit && ` (${unit})`}
                   </th>
                 ))}
               </tr>
@@ -393,7 +412,7 @@ export function Plot({
                     )}
                   </th>
                   {series.map((s) => (
-                    <td key={s.label}>{fmt(s.data[i])}</td>
+                    <td key={s.label}>{time ? display(s.data[i]) : fmt(s.data[i])}</td>
                   ))}
                 </tr>
               ))}

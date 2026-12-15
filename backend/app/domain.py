@@ -10,6 +10,10 @@ METRICS = {
     "duration_s": ("Durada", "s", 0, 86400),
     "distance_m": ("Distància", "m", 0, 500000),
     "calories_kcal": ("Calories estimades", "kcal", 0, 20000),
+    "hr_min_bpm": ("FC mínima", "bpm", 20, 260),
+    "resp_avg_bpm": ("Respiració mitjana", "respiracions/min", 0, 200),
+    "resp_min_bpm": ("Respiració mínima", "respiracions/min", 0, 200),
+    "resp_max_bpm": ("Respiració màxima", "respiracions/min", 0, 200),
     "hr_avg_bpm": ("FC mitjana", "bpm", 20, 260),
     "hr_max_bpm": ("FC màxima", "bpm", 20, 260),
     "speed_avg_kmh": ("Velocitat mitjana", "km/h", 0, 60),
@@ -18,6 +22,8 @@ METRICS = {
     "pace_best_s_km": ("Millor ritme", "s/km", 0, 7200),
     "incline_max_pct": ("Pendent màxim de cinta", "%", -30, 50),
     "elevation_gain_m": ("Desnivell positiu", "m", 0, 20000),
+    "power_avg_w": ("Potència mitjana", "W", 0, 5000),
+    "power_max_w": ("Potència màxima", "W", 0, 5000),
     "cadence_spm": ("Cadència", "passos/min", 0, 300),
     "stride_m": ("Longitud de passa", "m", 0, 5),
     "vertical_oscillation_cm": ("Oscil·lació vertical", "cm", 0, 30),
@@ -27,7 +33,7 @@ METRICS = {
     "anaerobic_effect": ("Efecte anaeròbic", "", 0, 5),
     "recovery_s": ("Temps de recuperació estimat", "s", 0, 604800),
 }
-Source = Literal["garmin", "treadmill", "user", "calculated", "unknown"]
+Source = Literal["garmin", "fit", "treadmill", "user", "calculated", "unknown"]
 
 
 class Model(BaseModel):
@@ -81,9 +87,9 @@ def validate_metrics(metrics):
         if any(not lo <= m.value <= hi for m in readings):
             raise ValueError(f"{METRICS[key][0]}: valor fora de rang.")
         priority = (
-            ["treadmill", "garmin", "user", "calculated", "unknown"]
+            ["treadmill", "garmin", "fit", "user", "calculated", "unknown"]
             if key == "incline_max_pct"
-            else ["garmin", "treadmill", "user", "calculated", "unknown"]
+            else ["garmin", "fit", "treadmill", "user", "calculated", "unknown"]
         )
         readings.sort(key=lambda m: priority.index(m.source))
         chosen = readings.pop(0)
@@ -181,7 +187,12 @@ class Result(Model):
     def coherent(self):
         duration = self.metrics.get("duration_s")
         for avg, maximum in [
+            ("hr_min_bpm", "hr_avg_bpm"),
+            ("hr_min_bpm", "hr_max_bpm"),
             ("hr_avg_bpm", "hr_max_bpm"),
+            ("resp_min_bpm", "resp_avg_bpm"),
+            ("resp_min_bpm", "resp_max_bpm"),
+            ("resp_avg_bpm", "resp_max_bpm"),
             ("speed_avg_kmh", "speed_max_kmh"),
         ]:
             if (
@@ -189,7 +200,7 @@ class Result(Model):
                 and self.metrics.get(maximum)
                 and self.metrics[avg].value > self.metrics[maximum].value
             ):
-                raise ValueError("La mitjana no pot superar el màxim.")
+                raise ValueError("Revisa l’ordre del mínim, la mitjana i el màxim.")
         previous = 0
         for segment in self.segments:
             if segment.start_s < previous or (
@@ -230,7 +241,7 @@ class Workout(Model):
     timezone: str | None = Field(None, max_length=80)
     date_source: str | None = Field(None, max_length=500)
     garmin_id: str | None = Field(None, min_length=1, max_length=100)
-    modality: Literal["treadmill", "outdoor"] = "treadmill"
+    modality: Literal["treadmill", "outdoor", "strength"] = "treadmill"
     status: Literal["completed", "partial", "interrupted"] = "completed"
     plan: Plan | None = None
     resultado: Result = Field(default_factory=Result)

@@ -1,3 +1,4 @@
+import { MetricInput, applicable, groups } from "./metric-input";
 import { useEffect, useState } from "react";
 import { Upload, ChevronLeft, Plus, X, Check, FileText } from "lucide-react";
 import {
@@ -69,6 +70,7 @@ export function Editor({ identifier }: { identifier?: string }) {
     if (identifier)
       api("/workouts/" + identifier)
         .then((e: Entry) => {
+          if (e.garmin_import || e.fit_import) return go("/workouts/" + identifier);
           setDoc(e.document);
           setExisting(e.attachments);
           setOpenedRevision(e.revision);
@@ -93,7 +95,10 @@ export function Editor({ identifier }: { identifier?: string }) {
     });
   function payload() {
     const body = new FormData();
-    body.set("document", mode === "upload" ? raw : JSON.stringify(doc));
+    const plan = doc.plan;
+    const empty = !plan?.objective && !plan?.description && !plan?.instructions &&
+      !plan?.segments.length && !Object.values(plan?.targets || {}).some(Boolean);
+    body.set("document", mode === "upload" ? raw : JSON.stringify({...doc,plan:empty?null:plan}));
     body.set("imported", String(mode === "upload"));
     body.set("removed", JSON.stringify(removed));
     files.forEach((f) => body.append("files", f));
@@ -103,6 +108,10 @@ export function Editor({ identifier }: { identifier?: string }) {
   async function review(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (mode==="manual" && !(e.currentTarget as HTMLFormElement).checkValidity()) {
+      setError("Revisa els valors i les unitats. Els minuts de la durada i els segons han de ser inferiors a 60.");
+      return;
+    }
     if (Object.values(structureErrors).some(Boolean) && mode === "manual") {
       setError("Revisa els camps de dades estructurades abans de continuar.");
       return;
@@ -294,7 +303,7 @@ export function Editor({ identifier }: { identifier?: string }) {
       />
       <ErrorBox text={error} />
       <div className="segmented registration-mode">
-        {!identifier && <GarminImportOption />}
+        {!identifier && <GarminImportOption automatic={mode==="upload" && !raw && !files.length} onOpen={()=>setMode("garmin")} onClose={()=>setMode("upload")} />}
         <button
           type="button"
           aria-pressed={mode === "upload"}
@@ -315,8 +324,25 @@ export function Editor({ identifier }: { identifier?: string }) {
         </button>
       </div>
       <form onSubmit={review} noValidate>
-        {mode === "upload" ? (
+        {mode !== "manual" ? (
           <section className="panel detail-panel">
+            {!identifier && <><h2>Fitxer FIT</h2>
+              <p>Selecciona un FIT d’una sessió per importar-la directament. Màxim 8 MiB.</p>
+              <label className="upload-zone">
+                <Upload size={28}/><strong>Selecciona el FIT de la sessió</strong>
+                <span>Fitxer FIT · Màxim 8 MiB</span>
+                <input className="sr-only" type="file" accept=".fit" disabled={busy} onChange={async event=>{
+                  const file=event.target.files?.[0];
+                  event.target.value="";
+                  if(!file || !window.confirm("Vols importar aquesta sessió FIT?")) return;
+                  const body=new FormData();
+                  body.set("file",file);
+                  setBusy(true);
+                  try { const result=await api("/import-fit",{method:"POST",body});go("/workouts/"+result.id); }
+                  catch(e){setError((e as Error).message);}
+                  finally {setBusy(false);}
+                }}/>
+              </label></>}
             <h2>JSON de CardioLab</h2>
             <p className="muted">
               Puja una sessió individual amb el pla i el resultat. El JSON
@@ -423,9 +449,10 @@ export function Editor({ identifier }: { identifier?: string }) {
                   />
                 </label>
               </div>
-              <p className="muted small">
-                S’assumeix cinta. El JSON pot identificar una sessió exterior.
-              </p>
+              <label>Modalitat<select value={doc.modality} onChange={e=>change(d=>{d.modality=e.target.value})}>
+                <option value="treadmill">Cinta</option><option value="strength">Força</option>
+                <option value="outdoor">Exterior</option>
+              </select></label>
               <details>
                 <summary>Instant i identificadors d’origen (opcional)</summary>
                 <p className="muted small">
@@ -473,75 +500,24 @@ export function Editor({ identifier }: { identifier?: string }) {
               </details>
             </section>
             <section className="panel detail-panel">
-              <h2>Pla original</h2>
-              <p className="muted">
-                Deixa els camps buits si no es coneix el pla. No es reconstruirà
-                a partir del resultat.
-              </p>
-              {[
-                ["objective", "Objectiu"],
-                ["description", "Descripció"],
-                ["instructions", "Indicacions previstes"],
-              ].map(([k, l]) => (
-                <label key={k}>
-                  {l}
-                  <textarea
-                    rows={k === "objective" ? 2 : 3}
-                    value={(doc.plan as any)?.[k] || ""}
-                    onChange={(e) =>
-                      change((d) => {
-                        (ensurePlan(d) as any)[k] = e.target.value || null;
-                      })
-                    }
-                  />
-                </label>
-              ))}
-            </section>
-            <section className="panel detail-panel">
-              <h2>Resultats i objectius</h2>
-              <p className="muted">
-                Els camps buits són desconeguts; el zero és un valor registrat.
-                Durades en segons i distàncies en metres.
-              </p>
-              <div className="metric-editor">
-                {Object.entries(metrics).map(
-                  ([key, [label, unit, min, max]]) => {
-                    const m = doc.resultado.metrics[key],
-                      t = doc.plan?.targets[key];
-                    return (
-                      <div className="metric-edit-row" key={key}>
+              <h2>Resultats</h2>
+              <p className="muted">Deixa en blanc les dades desconegudes. El zero indica un valor registrat.</p>
+              {groups.map(([name, keys],i)=>{
+                const visible=keys.filter(key=>applicable(key,doc.modality));
+                return visible.length>0 && <details className="metric-group" key={name}
+                  open={i===0 || visible.some(key=>!!doc.resultado.metrics[key]) || undefined}>
+                  <summary>{name}</summary>
+                  {visible.map(key=>{
+                    const m=doc.resultado.metrics[key];
+                    return <div className="metric-edit-row" key={key}>
                         <div className="form-grid">
-                          <label>
-                            {label}
-                            {unit && ` (${unit})`}
-                            <input
-                              type="number"
-                              step="any"
-                              min={min}
-                              max={max}
-                              value={m?.value ?? ""}
-                              onChange={(e) =>
-                                change((d) => {
-                                  d.resultado.metrics[key] =
-                                    e.target.value === ""
-                                      ? null
-                                      : {
-                                          value: Number(e.target.value),
-                                          source: m?.source || "user",
-                                          kind:
-                                            m?.kind ||
-                                            (key.includes("effect") ||
-                                            key === "calories_kcal" ||
-                                            key === "recovery_s"
-                                              ? "estimated"
-                                              : "observed"),
-                                          file: m?.file,
-                                          alternatives: m?.alternatives,
-                                        };
-                                })
-                              }
-                            />
-                          </label>
+                          <MetricInput metric={key} label={metrics[key][0]} value={m?.value}
+                            onChange={value=>change(d=>{
+                              d.resultado.metrics[key]=value==null?null:{
+                                source:"user",kind:key.includes("effect") || key==="calories_kcal" || key==="recovery_s"?"estimated":"observed",
+                                ...m,value,
+                              };
+                            })}/>
                           <label>
                             Font
                             <select
@@ -558,6 +534,7 @@ export function Editor({ identifier }: { identifier?: string }) {
                                 "user",
                                 "treadmill",
                                 "garmin",
+                                "fit",
                                 "calculated",
                                 "unknown",
                               ].map((k) => (
@@ -589,6 +566,95 @@ export function Editor({ identifier }: { identifier?: string }) {
                             </select>
                           </label>
                         </div>
+                    </div>;
+                  })}
+                </details>;
+              })}
+            </section>
+            <section className="panel detail-panel">
+              <h2>Observacions i valoració</h2>
+              {[
+                ["changes", "Canvis respecte del pla"],
+                ["observations", "Observacions i incidències"],
+              ].map(([k, l]) => (
+                <label key={k}>
+                  {l}
+                  <textarea
+                    rows={3}
+                    value={(doc.resultado as any)[k] || ""}
+                    onChange={(e) =>
+                      change((d) => {
+                        (d.resultado as any)[k] = e.target.value || null;
+                      })
+                    }
+                  />
+                </label>
+              ))}
+              <label>
+                Valoració breu
+                <textarea
+                  rows={3}
+                  value={doc.resultado.assessment?.text || ""}
+                  onChange={(e) =>
+                    change((d) => {
+                      d.resultado.assessment = {
+                        text: e.target.value || null,
+                        status: d.resultado.assessment?.status || "neutral",
+                      };
+                    })
+                  }
+                />
+              </label>
+              <label>
+                Estat de la valoració
+                <select
+                  value={doc.resultado.assessment?.status || "neutral"}
+                  onChange={(e) =>
+                    change((d) => {
+                      d.resultado.assessment = {
+                        text: d.resultado.assessment?.text || null,
+                        status: e.target.value,
+                      };
+                    })
+                  }
+                >
+                  {["neutral", "favorable", "mixed", "unfavorable"].map((k) => (
+                    <option key={k} value={k}>
+                      {labels[k]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
+            <section className="panel detail-panel">
+              <h2>Pla original · opcional</h2>
+              <p className="muted">
+                Deixa els camps buits si no es coneix el pla. No es reconstruirà
+                a partir del resultat.
+              </p>
+              {[
+                ["objective", "Objectiu"],
+                ["description", "Descripció"],
+                ["instructions", "Indicacions previstes"],
+              ].map(([k, l]) => (
+                <label key={k}>
+                  {l}
+                  <textarea
+                    rows={k === "objective" ? 2 : 3}
+                    value={(doc.plan as any)?.[k] || ""}
+                    onChange={(e) =>
+                      change((d) => {
+                        (ensurePlan(d) as any)[k] = e.target.value || null;
+                      })
+                    }
+                  />
+                </label>
+              ))}
+              <details open={!!Object.values(doc.plan?.targets || {}).some(Boolean) || undefined}>
+                <summary>Objectius per mètrica</summary>
+                {Object.keys(metrics).filter(key=>applicable(key,doc.modality)).map(key=>{
+                  const label=metrics[key][0], t=doc.plan?.targets[key];
+                  return <div className="metric-edit-row" key={key}>
                         <details open={!!t || undefined}>
                           <summary>
                             Objectiu de {label.toLocaleLowerCase("ca-ES")}
@@ -645,27 +711,10 @@ export function Editor({ identifier }: { identifier?: string }) {
                                 ? ["min", "max"]
                                 : ["value"]
                               ).map((k) => (
-                                <label key={k}>
-                                  {k === "min"
-                                    ? "Límit inferior"
-                                    : k === "max"
-                                      ? "Límit superior"
-                                      : "Valor"}{" "}
-                                  ({unit})
-                                  <input
-                                    type="number"
-                                    step="any"
-                                    value={(t as any)[k] ?? ""}
-                                    onChange={(e) =>
-                                      change((d) => {
-                                        (ensurePlan(d).targets[key] as any)[k] =
-                                          e.target.value === ""
-                                            ? null
-                                            : Number(e.target.value);
-                                      })
-                                    }
-                                  />
-                                </label>
+                                <MetricInput key={k} metric={key} label={k==="min"?"Límit inferior":k==="max"?"Límit superior":"Valor"}
+                                  value={(t as any)[k]} onChange={v=>change(d=>{
+                                    (ensurePlan(d).targets[key] as any)[k]=v;
+                                  })}/>
                               ))}
                               <label>
                                 Regla de valoració
@@ -693,66 +742,9 @@ export function Editor({ identifier }: { identifier?: string }) {
                             </div>
                           )}
                         </details>
-                      </div>
-                    );
-                  },
-                )}
-              </div>
-            </section>
-            <section className="panel detail-panel">
-              <h2>Observacions i valoració</h2>
-              {[
-                ["changes", "Canvis respecte del pla"],
-                ["observations", "Observacions i incidències"],
-              ].map(([k, l]) => (
-                <label key={k}>
-                  {l}
-                  <textarea
-                    rows={3}
-                    value={(doc.resultado as any)[k] || ""}
-                    onChange={(e) =>
-                      change((d) => {
-                        (d.resultado as any)[k] = e.target.value || null;
-                      })
-                    }
-                  />
-                </label>
-              ))}
-              <label>
-                Valoració breu
-                <textarea
-                  rows={3}
-                  value={doc.resultado.assessment?.text || ""}
-                  onChange={(e) =>
-                    change((d) => {
-                      d.resultado.assessment = {
-                        text: e.target.value || null,
-                        status: d.resultado.assessment?.status || "neutral",
-                      };
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Estat de la valoració
-                <select
-                  value={doc.resultado.assessment?.status || "neutral"}
-                  onChange={(e) =>
-                    change((d) => {
-                      d.resultado.assessment = {
-                        text: d.resultado.assessment?.text || null,
-                        status: e.target.value,
-                      };
-                    })
-                  }
-                >
-                  {["neutral", "favorable", "mixed", "unfavorable"].map((k) => (
-                    <option key={k} value={k}>
-                      {labels[k]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  </div>;
+                })}
+              </details>
             </section>
             <details className="panel detail-panel">
               <summary>

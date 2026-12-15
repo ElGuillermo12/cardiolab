@@ -282,6 +282,25 @@ test("convidat amb mostra de només lectura, baixa i recreació", async ({ page,
   await view.goto("/#/workouts/mostra-3");
   await expect(view.getByRole("heading", { name: "Dades generals" })).toBeVisible();
   await expect(view.getByRole("link", { name: "Edita" })).toHaveCount(0);
+  await view.setViewportSize({width:360,height:800});
+  await view.goto("/#/workouts/garmin-80001");
+  for (const name of ["Resum","Cor i respiració","Ritme i moviment","Potència i dinàmica de cursa","Totes les dades de Garmin"]) {
+    await view.getByRole("button",{name,exact:true}).click();
+    if(name==="Ritme i moviment"){
+      await expect(view.getByText("Distància inicial")).toBeVisible();
+      await expect(view.getByText("Distància final",{exact:true})).toBeVisible();
+    }
+    await view.getByText("Accions",{exact:true}).click();
+    await expect(view.getByRole("link",{name:"FIT original"})).toBeVisible();
+    await expect(view.getByText("Gestió de l’entrenament")).toHaveCount(0);
+    expect(await view.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await view.getByText("Accions",{exact:true}).click();
+  }
+  await view.goto("/#/workouts/garmin-80002");
+  await expect(view.getByRole("heading",{name:"Força de mostra"})).toBeVisible();
+  await view.goto("/#/stats");
+  await expect(view.getByRole("heading",{name:/Força · 2 sessions/})).toBeVisible();
+  expect(await view.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   const original = await (await view.request.get("/api/export")).json();
   const file = await (await view.request.get("/api/attachments/adjunt-de-mostra")).body();
 
