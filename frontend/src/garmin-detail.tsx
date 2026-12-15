@@ -114,9 +114,11 @@ export function GarminDetail({ identifier, entry }: { identifier: string; entry:
     </nav>
     {tab === "Resum" ? <>
       <h2 className="sr-only">Resum</h2>
-      <dl className="garmin-metrics garmin-summary-metrics">{summaryKeys.map(key =>
+      <dl className="garmin-metrics">{summaryKeys.map(key =>
         <MetricTile key={key} name={key} value={data.summary[key]?.value}
-          note={key === "distance_m" ? distanceNote : undefined}/>)}</dl>
+          label={key === "distance_m" && data.activity.category === "treadmill"
+            ? confirmed ? "Distància (introduïda manualment al rellotge)" : "Distància (calibratge desconegut)"
+            : undefined}/>)}</dl>
       {plan && <section className="panel detail-panel">
         <h2>Objectius</h2><h3>{plan.objective}</h3><p>{plan.description}</p><p>{plan.instructions}</p>
         {Object.entries(plan.targets).map(([key,target])=>target && <div className={"specific "+entry.comparisons[key]?.status} key={key}>
