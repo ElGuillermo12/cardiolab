@@ -31,7 +31,7 @@ FIT_LIMIT = 8 * 1024 * 1024
 
 
 class ImportOptions(Model):
-    manual_distance: bool = False
+    manual_distance: bool | None = None
     offset: int = Field(0, ge=0)
 
 
@@ -128,7 +128,7 @@ def refresh_activity(identifier: str, revision: int, auth: Auth):
         if revision != row.revision:
             fail(409, "La sessió ha canviat. Recarrega-la.")
         old = json.loads(gzip.decompress(stored.archive))
-        options = ImportOptions(manual_distance=old["manual_distance"])
+        options = ImportOptions(manual_distance=old.get("manual_distance"))
         activity_id = row.garmin_id
         fingerprint = hashlib.sha256(stored.archive).digest()
     return sync_activity(activity_id, options, auth, revision, fingerprint)
@@ -179,7 +179,7 @@ def sync_activity(garmin_id, options, auth, revision=None, fingerprint=None):
     data = {
         "version": 1,
         "activity": activity,
-        "manual_distance": options.manual_distance and activity["category"] == "treadmill",
+        "manual_distance": True if options.manual_distance and activity["category"] == "treadmill" else None,
         "sources": {"listing": listing, "detail": detail, "workouts": linked},
         "original_json": {"detail": detail_original, "workouts": linked_original},
         "fit": decoded,
@@ -383,7 +383,7 @@ def import_fit(file: UploadFile, auth: Auth):
         fail(413, "El FIT supera els 8 MiB.")
     identifier = "fit-" + hashlib.sha256(original).hexdigest()
     try:
-        data = {"version": 1, "origin": "fit", "manual_distance": False,
+        data = {"version": 1, "origin": "fit", "manual_distance": None,
                 "fit": decode_fit(original), "sources": {}}
         sessions = fit_rows(data, "session")
         if len(sessions) != 1:

@@ -69,29 +69,32 @@ Executa aquests passos al VPS Debian 13 amb Docker, Compose i Git. Cal que el DN
 
 ### Si CardioLab encara no és al VPS
 
-Clona la branca de producció i prepara les credencials locals.
+Clona la branca de producció. En una instal·lació nova, `init-env.sh` crea el fitxer privat `.env` amb les dues contrasenyes de MariaDB i el secret de xifratge de Garmin. L’ordre `docker network inspect` mostra la subxarxa de `proxy`.
 
 ```sh
 cd ~
 (umask 022 && git clone --branch production https://github.com/ElGuillermo12/cardiolab.git cardiolab)
 cd ~/cardiolab
-install -m 600 .env.example .env
-openssl rand -hex 32
-openssl rand -hex 32
+sh scripts/init-env.sh
 docker network inspect proxy --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}'
-nano .env
 ```
 
-A `.env`, posa el primer secret generat a `DB_PASSWORD` i el segon a `DB_ROOT_PASSWORD`. Han de ser diferents. A `TRUSTED_PROXY_CIDR`, indica només la subxarxa IPv4 real de `proxy` obtinguda a l’ordre anterior.
+Introdueix la subxarxa **IPv4 real** que has obtingut. El bloc modifica només la línia `TRUSTED_PROXY_CIDR` i evita obrir el fitxer amb els secrets a la vista.
 
-Escriu també aquests valors al `.env` del VPS. `compose.prod.yaml` aplica aquests mateixos valors al backend.
-
-```dotenv
-APP_ORIGIN=https://cardiolab.gserrat.cat
-COOKIE_SECURE=true
+```sh
+(
+  set -eu
+  umask 077
+  printf '%s' 'Subxarxa IPv4 de proxy: '
+  IFS= read -r proxy_cidr
+  case "$proxy_cidr" in
+    ""|*[!0-9./]*) echo 'Indica una subxarxa IPv4 en format CIDR.' >&2; exit 1 ;;
+  esac
+  sed -i "s|^TRUSTED_PROXY_CIDR=.*|TRUSTED_PROXY_CIDR=$proxy_cidr|" .env
+)
 ```
 
-`WEB_PORT=8080` només s’utilitza a la VM amb `compose.dev.yaml`. Al VPS pots treure aquesta línia del `.env`. Traefik rep el trànsit HTTPS al seu port 443 i el passa al port 80 intern de Nginx per la xarxa `proxy`.
+`compose.prod.yaml` configura `APP_ORIGIN=https://cardiolab.gserrat.cat` i `COOKIE_SECURE=true` al backend. `WEB_PORT=8080` només s’utilitza a la VM amb `compose.dev.yaml`. Traefik rep el trànsit HTTPS al port 443 i el passa al port 80 intern de Nginx per la xarxa `proxy`.
 
 ### Si ja hi ha CardioLab v1 al VPS
 
@@ -152,7 +155,7 @@ El web i l’API queden aturats mentre es fa la còpia. Consulta els [passos de 
 
 ## Actualització conservant BD i adjunts
 
-La versió de Garmin aplica la migració `006` sobre `005` en arrencar el backend nou. Afegeix la taula `garmin_imports` per al JSON i el FIT de les activitats importades. Les sessions existents continuen disponibles amb els seus adjunts. Si ja hi ha una clau de xifratge Garmin a `.env`, conserva-la. Si encara no has activat la integració, pots configurar-la amb el [procediment de Garmin](docs/garmin-connect.md#secret-de-xifratge-al-vps) quan la vulguis fer servir.
+La versió de Garmin aplica la migració `006` sobre `005` en arrencar el backend nou. Afegeix la taula `garmin_imports` per al JSON i el FIT de les activitats importades. Les sessions existents continuen disponibles amb els seus adjunts. Si ja hi ha una clau de xifratge Garmin a `.env`, conserva-la. En instal·lacions existents, si falta el secret o el format és invàlid, recupera l’original de la còpia privada abans de continuar. Consulta la [configuració de Garmin](docs/garmin-connect.md#secret-de-xifratge-al-vps).
 
 El pas de la v1 de compte únic a la fase d’usuaris segueix la [reinstal·lació neta](#si-ja-hi-ha-cardiolab-v1-al-vps). A les versions posteriors, conserva els volums de la base de dades i dels adjunts.
 
@@ -177,7 +180,7 @@ chmod a+r frontend/nginx.conf.template
 
 ### Canvis a l’API, a la base de dades o a la configuració dels contenidors
 
-Fes la còpia **abans** d’aplicar l’actualització. Comprova que el repositori del VPS és a `production` i que els fitxers versionats són nets. El bloc desa també una còpia privada de la configuració local i verifica el manifest de la còpia abans de continuar. Amb `--keep-stopped`, el web i l’API queden aturats fins que el backend aplica les migracions.
+Fes la còpia **abans** d’aplicar l’actualització. Comprova que el repositori del VPS és a `production` i que els fitxers versionats són nets. El bloc valida el format del secret de Garmin abans d’aturar cap servei. També desa una còpia privada de la configuració local i verifica el manifest de la còpia abans de continuar. Amb `--keep-stopped`, el web i l’API queden aturats fins que el backend aplica les migracions.
 
 ```sh
 cd ~/cardiolab
@@ -188,6 +191,10 @@ cd ~/cardiolab
   test -z "$(git status --porcelain --untracked-files=no)"
   git fetch origin production
   git merge-base --is-ancestor HEAD origin/production
+  unset GARMIN_ENCRYPTION_KEY
+  sh scripts/compose.sh config -q
+  sh scripts/compose.sh run --rm --no-deps -T --entrypoint python backend -c \
+    'from app.garmin import encryption; import sys; sys.exit(0 if encryption() is not None else "GARMIN_ENCRYPTION_KEY absent o invàlida. Recupera el secret original de la còpia privada abans de continuar.")'
   backup_dir="backups/abans-garmin-$(date +%Y%m%d-%H%M%S)"
   (
     umask 077

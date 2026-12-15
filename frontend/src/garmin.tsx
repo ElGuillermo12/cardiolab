@@ -344,7 +344,7 @@ export function GarminImportOption({onOpen, onClose, automatic}: {onOpen:()=>voi
     setImportError("");
     try {
       const result = await api(`/garmin/activities/${encodeURIComponent(chosen.id)}/import`, {
-        method: "POST", body: JSON.stringify({ manual_distance: manualDistance, ...(chosen.offset ? {offset:chosen.offset} : {}) }),
+        method: "POST", body: JSON.stringify({ ...(manualDistance ? { manual_distance: true } : {}), ...(chosen.offset ? {offset:chosen.offset} : {}) }),
       });
       setActivities((items) => items?.filter((item) => item.id !== chosen.id) ?? []);
       close();
@@ -403,18 +403,22 @@ export function GarminImportOption({onOpen, onClose, automatic}: {onOpen:()=>voi
           <h2 id="garmin-activities-title">{chosen ? "Importa l’activitat de Garmin" : "Activitats de Garmin Connect"}</h2>
           {chosen ? <>
             <div className="panel garmin-import-summary">{activityCard(chosen)}</div>
-            {chosen.category === "treadmill" && chosen.distance_m != null &&
-              <label className="garmin-confirm-distance">
-                <input type="checkbox" checked={manualDistance} disabled={importing}
-                  onChange={(event) => setManualDistance(event.target.checked)} />
-                Vaig introduir la distància final manualment al rellotge
-              </label>}
+            {chosen.category === "treadmill" && (
+              <div>
+                <label className="garmin-confirm-distance">
+                  <input type="checkbox" checked={manualDistance} disabled={importing}
+                    onChange={(event) => setManualDistance(event.target.checked)} />
+                  <span>Vaig introduir la distància final manualment al rellotge (opcional)</span>
+                </label>
+                {!manualDistance && <p className="muted small">Calibratge desconegut.</p>}
+              </div>
+            )}
             {importing && <p role="status">Recuperant el detall, el FIT i les dades vinculades de Garmin…</p>}
             <ErrorBox text={importError} />
             <div className="actions">
               <button type="button" className="secondary" disabled={importing}
                 onClick={() => setChosen(undefined)}>Cancel·la</button>
-              <button type="button" className="primary" disabled={importing} onClick={importActivity}>
+              <button type="button" className="primary garmin-import-submit" disabled={importing} onClick={importActivity}>
                 {importing ? "Important…" : importError ? "Torna-ho a provar" : "Importa l’activitat"}
               </button>
             </div>

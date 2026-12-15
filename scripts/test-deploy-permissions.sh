@@ -40,6 +40,24 @@ for attempt in $(seq 1 30); do
   sleep 1
 done
 
+# La instal·lació nova crea un secret vàlid i conserva qualsevol configuració existent.
+mkdir -p "$work/setup/scripts"
+cp .env.example "$work/setup/"
+cp scripts/init-env.sh "$work/setup/scripts/"
+sh "$work/setup/scripts/init-env.sh"
+test "$(stat -c '%a' "$work/setup/.env")" = 600
+install -m 600 "$work/setup/.env" "$work/config-original"
+if sh "$work/setup/scripts/init-env.sh"; then
+  exit 1
+fi
+cmp -s "$work/config-original" "$work/setup/.env"
+docker run --rm --network none --env-file "$work/setup/.env" "$image" python -c \
+  'from app.garmin import encryption; assert encryption() is not None'
+for invalid in '' 'invalid'; do
+  docker run --rm --network none -e "GARMIN_ENCRYPTION_KEY=$invalid" "$image" python -c \
+    'from app.garmin import encryption; assert encryption() is None'
+done
+
 # Mateixa reparació que al README per a recursos ja descarregats amb umask 077.
 chmod -R a+rX "$work/deploy/web"
 chmod a+r "$work/deploy/default.conf.template"

@@ -450,7 +450,7 @@ test("confirma, reprèn i consulta una importació de Garmin", async ({ page }) 
   let attempts = 0;
   await page.route("**/api/garmin/activities/4312/import", async (route) => {
     attempts++;
-    expect(route.request().postDataJSON()).toEqual({ manual_distance: true });
+    expect(route.request().postDataJSON()).toEqual(attempts === 1 ? {} : { manual_distance: true });
     if (attempts === 1) return route.fulfill({ status: 502, json: { detail: "No s’ha pogut recuperar el FIT original." } });
     imported = true;
     return route.fulfill({ json: { id: "garmin-4312" } });
@@ -484,9 +484,12 @@ test("confirma, reprèn i consulta una importació de Garmin", async ({ page }) 
   await confirmation.getByRole("button", { name: "Cancel·la" }).click();
   expect(attempts).toBe(0);
   await choice.click();
-  await confirmation.getByRole("checkbox", { name: /distància final/ }).check();
+  await expect(confirmation.getByText("Calibratge desconegut.")).toBeVisible();
+  const confirmDistance = confirmation.getByRole("checkbox", { name: /distància final/ });
+  expect((await confirmDistance.boundingBox())!.height).toBeLessThanOrEqual(20);
   await confirmation.getByRole("button", { name: "Importa l’activitat" }).click();
   await expect(confirmation.getByRole("alert")).toContainText("FIT original");
+  await confirmDistance.check();
   await confirmation.getByRole("button", { name: "Torna-ho a provar" }).click();
   await expect(page.getByRole("heading", { name: "Resum" })).toBeVisible();
   expect(attempts).toBe(2);

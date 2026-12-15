@@ -1,5 +1,6 @@
 import base64
 import csv
+import gzip
 import hashlib
 import io
 import json
@@ -102,6 +103,7 @@ def test_partial_retry_concurrent_and_offline(logged, upstream, caplog):
     assert shown["summary"]["distance_m"]["value"] == 32
     assert shown["sample_distance"] == 28.8
     assert shown["manual_distance"] is True
+    assert shown["distance_calibration"] == "confirmed"
     assert shown["zones"][0]["duration"] == 0
     assert next(chart for chart in shown["charts"] if chart["title"] == "Velocitat estimada")["points"][0][1] == 0
     records = next(table for table in shown["tables"] if table["id"] == "fit:20")
@@ -191,6 +193,19 @@ def test_refresh_preserves_plan_and_rolls_back(logged, upstream, monkeypatch):
     _, failing = upstream
     path = "/api/workouts/garmin-4312"
     assert logged.post("/api/garmin/activities/4312/import", json={}).status_code == 200
+    detail = path + "/garmin"
+    imported = logged.get(detail).json()
+    assert imported["distance_calibration"] == "unknown"
+    assert imported["summary"]["distance_m"]["value"] == 32
+    assert imported["sample_distance"] == 28.8
+    # El valor fals dels arxius antics no acredita que no hi hagués calibratge.
+    with SessionLocal.begin() as db:
+        row = db.scalar(select(GarminImport).where(GarminImport.training_id == "garmin-4312"))
+        data = json.loads(gzip.decompress(row.archive))
+        assert data["manual_distance"] is None
+        data["manual_distance"] = False
+        row.archive = gzip.compress(json.dumps(data).encode())
+    assert logged.get(detail).json()["distance_calibration"] == "unknown"
     plan = {"targets": {"distance_m": {"kind": "min", "value": 35}}}
     assert logged.put(path + "/plan", json={"revision": 1, "plan": plan}).status_code == 200
     before = logged.get(path).json()
@@ -205,7 +220,10 @@ def test_refresh_preserves_plan_and_rolls_back(logged, upstream, monkeypatch):
     assert after["document"]["plan"] == before["document"]["plan"]
     assert after["comparisons"]["distance_m"]["status"] == "favorable"
     assert logged.post(path + "/refresh?revision=2").status_code == 409
-    assert logged.get(path + "/garmin/export").json()["workout"] == after["document"]
+    export = logged.get(path + "/garmin/export").json()
+    assert export["workout"] == after["document"]
+    assert export["summary"]["distance_calibration"] == "unknown"
+    assert export["summary"]["last_record_distance"]["value"] == 28.8
     assert logged.post("/api/workouts/preview", data={"document": json.dumps(after["document"])}).status_code == 409
 
 
