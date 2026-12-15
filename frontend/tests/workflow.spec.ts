@@ -493,7 +493,7 @@ test("confirma, reprèn i consulta una importació de Garmin", async ({ page }) 
   await confirmation.getByRole("button", { name: "Torna-ho a provar" }).click();
   await expect(page.getByRole("heading", { name: "Resum" })).toBeVisible();
   expect(attempts).toBe(2);
-  await expect(page.getByText("Distància de la cinta introduïda manualment al rellotge")).toBeVisible();
+  await expect(page.getByText("Distància (introduïda manualment al rellotge)")).toBeVisible();
   await page.getByRole("button", { name: "Cor i respiració", exact: true }).click();
   await expect(page.getByRole("img", { name: "Freqüència cardíaca" })).toBeVisible();
   await expect(page.getByText("No registrada", { exact: true })).toBeVisible();
