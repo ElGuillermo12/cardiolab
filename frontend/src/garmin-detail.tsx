@@ -72,9 +72,9 @@ export function GarminDetail({ identifier, entry }: { identifier: string; entry:
   const renderCharts = (charts: Series[]) => charts.map(chart =>
     <SeriesChart key={chart.title} chart={chart} timeline={timeline} technical={all}/>);
   const summaryKeys = treadmill
-    ? ["duration_s", "distance_m", "calories_kcal", "hr_avg_bpm", "speed_avg_kmh", "speed_max_kmh", "hr_max_bpm"]
+    ? ["duration_s", "distance_m", "calories_kcal", ...(data.summary.hr_min_bpm != null ? ["hr_min_bpm"] : []), "hr_avg_bpm", "hr_max_bpm", "speed_avg_kmh", "speed_max_kmh"]
     : ["duration_s", "calories_kcal", "hr_avg_bpm", "hr_max_bpm"];
-  summaryKeys.push(...["hr_min_bpm","resp_avg_bpm"].filter(k=>data.summary[k]!=null));
+  summaryKeys.push(...(treadmill ? ["resp_avg_bpm"] : ["hr_min_bpm", "resp_avg_bpm"]).filter(k=>data.summary[k]!=null));
   const confirmed = data.distance_calibration === "confirmed"
     || (data.distance_calibration == null && data.manual_distance);
   const totalSource = local ? "Total de la sessió FIT" : "Total de Garmin Connect";
@@ -114,7 +114,7 @@ export function GarminDetail({ identifier, entry }: { identifier: string; entry:
     </nav>
     {tab === "Resum" ? <>
       <h2 className="sr-only">Resum</h2>
-      <dl className="garmin-metrics">{summaryKeys.map(key =>
+      <dl className="garmin-metrics garmin-summary-metrics">{summaryKeys.map(key =>
         <MetricTile key={key} name={key} value={data.summary[key]?.value}
           note={key === "distance_m" ? distanceNote : undefined}/>)}</dl>
       {plan && <section className="panel detail-panel">
