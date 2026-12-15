@@ -117,3 +117,7 @@ La bateria de còpia, recreació i restauració indicada s’ha executat amb Mar
 ## VPS
 
 El propietari comprovarà finalment DNS, certificat HTTPS, router de Traefik i IP real. No s’ha accedit al VPS ni s’hi ha desplegat res. Fail2Ban i la futura integració de Work queden fora d’aquesta implementació.
+
+## Permisos de producció
+
+Després de compilar el frontend amb `npm run build` a `frontend/`, executa `sh scripts/test-deploy-permissions.sh` des de l’arrel. La prova reprodueix els permisos de fitxer i directori d’un checkout amb `umask 077`. Arrenca el backend amb un usuari no privilegiat i comprova que Nginx serveix l’HTML, el JavaScript compilat i el favicon després de corregir els permisos dels recursos públics. Fa servir contenidors i fitxers temporals sense els volums de CardioLab. GitHub Actions executa aquesta prova abans de publicar a `production`.

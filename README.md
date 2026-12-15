@@ -73,10 +73,9 @@ Clona la branca de producció i prepara les credencials locals.
 
 ```sh
 cd ~
-git clone --branch production https://github.com/ElGuillermo12/cardiolab.git cardiolab
+(umask 022 && git clone --branch production https://github.com/ElGuillermo12/cardiolab.git cardiolab)
 cd ~/cardiolab
-cp .env.example .env
-chmod 600 .env
+install -m 600 .env.example .env
 openssl rand -hex 32
 openssl rand -hex 32
 docker network inspect proxy --format '{{range .IPAM.Config}}{{println .Subnet}}{{end}}'
@@ -111,7 +110,7 @@ Segueix amb el bloc següent després de comprovar que ets a la branca `producti
   set -e
   [ "$(git branch --show-current)" = production ]
   sh scripts/backup.sh --keep-stopped "backups/abans-usuaris-$(date +%Y%m%d-%H%M%S)"
-  git pull --ff-only
+  (umask 022 && git pull --ff-only)
   test -f backend/migrations/versions/003_spaces.py
   docker compose -p cardiolab -f compose.yaml -f compose.prod.yaml config -q
   docker compose -p cardiolab -f compose.yaml -f compose.prod.yaml down
@@ -141,7 +140,7 @@ Executa aquestes ordres des de `~/cardiolab` al VPS.
 
 | Operació | Ordre |
 |---|---|
-| Actualitzar només el frontend, un cop compilat a GitHub | `git pull --ff-only` |
+| Actualitzar només el frontend, un cop compilat a GitHub | `(umask 022 && git pull --ff-only)` |
 | Veure l’estat dels contenidors | `docker compose -f compose.yaml -f compose.prod.yaml ps` |
 | Consultar els darrers registres de l’API | `docker compose -f compose.yaml -f compose.prod.yaml logs --tail=80 backend` |
 | Fer una còpia de seguretat de la base de dades i els adjunts | `sh scripts/backup.sh` |
@@ -163,10 +162,18 @@ Quan la [compilació de GitHub Actions](https://github.com/ElGuillermo12/cardiol
 
 ```sh
 cd ~/cardiolab
-git pull --ff-only
+(umask 022 && git pull --ff-only)
 ```
 
 Git actualitza els fitxers que Nginx ja està servint. Recarrega la pàgina per veure la versió nova. Els contenidors continuen en marxa i les dades queden als volums persistents. Per a versions que també canvien l’API, l’esquema o la configuració dels contenidors, segueix l’apartat següent.
+
+Si es va descarregar una versió anterior amb `umask 077`, Git pot conservar permisos restrictius en fitxers que no han canviat. Recupera la lectura del web amb aquestes ordres. Només s’apliquen als recursos públics i a la plantilla de Nginx.
+
+```sh
+cd ~/cardiolab
+chmod -R a+rX deploy/web
+chmod a+r frontend/nginx.conf.template
+```
 
 ### Canvis a l’API, a la base de dades o a la configuració dels contenidors
 
@@ -176,16 +183,21 @@ Fes la còpia **abans** d’aplicar l’actualització. Comprova que el reposito
 cd ~/cardiolab
 (
   set -eu
-  umask 077
+  umask 022
   test "$(git branch --show-current)" = production
   test -z "$(git status --porcelain --untracked-files=no)"
   git fetch origin production
   git merge-base --is-ancestor HEAD origin/production
   backup_dir="backups/abans-garmin-$(date +%Y%m%d-%H%M%S)"
-  sh scripts/backup.sh --keep-stopped "$backup_dir"
-  (cd "$backup_dir" && sha256sum -c manifest.txt)
-  install -m 600 .env "$backup_dir/config.env"
+  (
+    umask 077
+    sh scripts/backup.sh --keep-stopped "$backup_dir"
+    (cd "$backup_dir" && sha256sum -c manifest.txt)
+    install -m 600 .env "$backup_dir/config.env"
+  )
   git pull --ff-only origin production
+  chmod -R a+rX deploy/web
+  chmod a+r frontend/nginx.conf.template
   sh scripts/compose.sh config -q
   sh scripts/compose.sh up -d --no-deps --build --wait backend
   sh scripts/compose.sh exec -T backend alembic current
@@ -232,12 +244,12 @@ No baixis de versió l’esquema a cegues. Torna al codi de la còpia i restaura
 cd ~/cardiolab
 # Conserva també l’estat fallit si és necessari per investigar-lo.
 docker compose -f compose.yaml -f compose.prod.yaml stop web backend
-git switch --detach "$(cat backups/abans-actualitzacio/commit.txt)"
+(umask 022 && git switch --detach "$(cat backups/abans-actualitzacio/commit.txt)")
 docker compose -f compose.yaml -f compose.prod.yaml build
 sh scripts/restore.sh backups/abans-actualitzacio --confirm-replace
 ```
 
-Després de solucionar la incidència, torna a `git switch production` al VPS o a `git switch main` a la VM, crea una nova còpia i aplica l’actualització. Mai cal eliminar els volums. Abans d’una versió amb migracions, prova actualització i restauració sobre una còpia fictícia a la VM.
+Després de solucionar la incidència, torna a `(umask 022 && git switch production)` al VPS o a `git switch main` a la VM, crea una nova còpia i aplica l’actualització. Mai cal eliminar els volums. Abans d’una versió amb migracions, prova actualització i restauració sobre una còpia fictícia a la VM.
 
 ## Administració i seguretat
 

@@ -5,6 +5,7 @@ WORKDIR /app
 COPY backend/requirements.lock .
 RUN pip install --no-cache-dir -r requirements.lock && useradd --uid 10001 --create-home cardiolab && mkdir -p /data/attachments && chown -R cardiolab:cardiolab /data
 COPY backend/ .
+RUN chmod -R a+rX /app
 USER cardiolab
 EXPOSE 8000
 CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*'"]
