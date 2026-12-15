@@ -293,8 +293,13 @@ def overview(data, include_charts=True):
          for field in fields if number(obj.get(field))), None,
     )
     sample_distance = next((row["distance"] for row in reversed(records) if number(row.get("distance"))), None)
+    manual_distance = data.get("manual_distance") is True
+    calibration = "not_applicable"
+    if data["activity"]["category"] == "treadmill":
+        calibration = "confirmed" if manual_distance else "unknown"
     return {
-        "activity": data["activity"], "manual_distance": data["manual_distance"],
+        "activity": data["activity"], "manual_distance": manual_distance,
+        "distance_calibration": calibration,
         "summary": summary,
         "sample_distance": sample_distance, "charts": charts, "zones": zones,
         "movement": movement, "respiration": respiration,
@@ -350,7 +355,8 @@ def export_summary(data):
     activity = data["activity"]
     return {
         "activity_id": activity["id"], "type": activity["category"],
-        "started_local": activity["started_local"], "manual_distance": data["manual_distance"],
+        "started_local": activity["started_local"], "manual_distance": view["manual_distance"],
+        "distance_calibration": view["distance_calibration"],
         "metrics": view["summary"],
         "last_record_distance": {"value": view["sample_distance"], "unit": "m",
                                  "source": "FIT", "field": "record.distance", "selection": "last_non_null"},

@@ -12,23 +12,9 @@ La migració `005` conserva les claus existents. Fes servir **Indica la caducita
 
 ## Secret de xifratge al VPS
 
-Segueix el [procediment d’actualització que conserva la base de dades i els adjunts](../README.md#actualització-conservant-bd-i-adjunts). La migració `004` afegeix la taula `garmin_credentials` als volums existents. Configura el secret **abans** d’arrencar el backend nou. Si ja hi ha un valor a `.env`, conserva’l.
+En una [instal·lació nova](../README.md#si-cardiolab-encara-no-és-al-vps), `sh scripts/init-env.sh` crea un `.env` amb permisos `600` i un secret Fernet aleatori. Si el fitxer ja existeix, el script el conserva. El secret no apareix a la sortida.
 
-```sh
-cd ~/cardiolab
-(
-  set -eu
-  umask 077
-  test -f .env
-  chmod 600 .env
-  if grep -q '^GARMIN_ENCRYPTION_KEY=' .env; then
-    printf '%s\n' 'GARMIN_ENCRYPTION_KEY ja és a .env. Conserva el valor existent.'
-  else
-    clau=$(openssl rand -base64 32)
-    printf '\nGARMIN_ENCRYPTION_KEY=%s\n' "$(printf '%s' "$clau" | tr '+/' '-_')" >> .env
-  fi
-)
-```
+El [procediment d’actualització](../README.md#actualització-conservant-bd-i-adjunts) valida el secret amb el backend abans d’aturar cap contenidor. Si falta o és invàlid, restaura l’original des de la còpia privada abans de continuar. Una clau amb format correcte encara ha de coincidir amb la que va xifrar les credencials desades.
 
 Aquest secret del servidor és diferent de la clau personal que introdueix cada esportista. CardioLab xifra les claus personals amb Fernet i desa només el contingut xifrat a MariaDB. El backend rep el secret des de `.env`. Desa’n una còpia al gestor de secrets, separada del bolcat de MariaDB i dels adjunts, i conserva el mateix valor entre reinicis i versions. En una restauració, recupera el secret que correspon a la còpia abans d’arrencar el backend. Si es perd, caldrà tornar a introduir les claus personals afectades. Mantén `.env` fora de Git i utilitza `docker compose … config -q` per validar la configuració.
 
@@ -74,6 +60,14 @@ Obre **Entrenaments** i tria una sessió importada. **Resum** mostra els totals 
 Toca el gràfic, passa-hi el ratolí o utilitza les fletxes esquerra i dreta amb el gràfic enfocat. Arrossega en horitzontal per ampliar un tram comú i selecciona **Tota la sessió** o prem Esc per restablir-lo. El mínim, la mitjana aritmètica i el màxim es calculen amb les mostres numèriques de l’interval visible, inclosos els zeros. S’ometen els buits. La mitjana de les mostres pot diferir de la que Garmin registra per a la sessió.
 
 **Totes les dades de Garmin** agrupa els camps segons el significat i conserva les lectures de cada font. Les taules de sèries mostren 20 files per pàgina. Es poden desplaçar horitzontalment i permeten saltar a qualsevol pàgina. «Def.» identifica la definició FIT de la fila dins del missatge. A **Dades tècniques** es poden consultar els camps declarats a cada definició.
+
+### Distància i calibratge de la cinta
+
+Garmin descriu l’acció «Calibrate & Save» al rellotge. La documentació consultada i els camps de l’activitat de cinta revisada no proporcionen un indicador fiable que confirmi si es va fer servir en aquella sessió. Els camps que indiquen una activitat introduïda manualment i les correccions d’altitud tenen altres significats. [Manual de Garmin](https://www8.garmin.com/manuals/webhelp/GUID-A315BE5B-E191-4238-9712-D9C368997ADB/EN-US/GUID-86541696-B60E-44BC-9A46-4349C86A1CD8.html) · [Perfil FIT de Garmin](https://developer.garmin.com/fit/).
+
+CardioLab conserva el total de la sessió de Garmin Connect o el total `session.total_distance` del FIT local i, si hi ha mostres, l’últim `record.distance`. Conserva també els fitxers originals. Les distàncies poden diferir, i el calibratge queda **desconegut** sense evidència explícita. Si vas introduir la distància final al rellotge, pots confirmar-ho opcionalment en importar des de Garmin Connect.
+
+La vista de detall i el resum de l’exportació indiquen `distance_calibration`: `confirmed` per a una confirmació de l’usuari, `unknown` si no consta i `not_applicable` fora de cinta. Una confirmació antiga es conserva. Un `manual_distance: false` antic només indica que no consta cap confirmació.
 
 ### Actualització i fitxers locals
 
