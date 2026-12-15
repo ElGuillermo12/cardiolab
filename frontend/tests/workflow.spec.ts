@@ -163,7 +163,10 @@ test("regressions de revisió, comparació, trams i exportació", async ({ page,
             segments: [{ id: "previst-1", activity: "walk" }, { id: "previst-sense-resultat" }],
           },
           resultado: {
-            metrics: { duration_s: { value: duration, source: "user" } },
+            metrics: {
+              duration_s: { value: duration, source: "user" },
+              speed_avg_kmh: { value: 7.2, source: "user" },
+            },
             segments: [
               { id: "vinculat-1", planned_id: "previst-1", activity: "walk", start_s: 0, end_s: 300, source: "user" },
               { id: "sense-pla-1", activity: "run", start_s: 300, end_s: 450, source: "user" },
@@ -207,6 +210,8 @@ test("regressions de revisió, comparació, trams i exportació", async ({ page,
   await page.getByLabel("Segona sessió").selectOption(second);
   const durationRow = page.getByRole("row", { name: /^Durada 30 min 0 s 25 min 0 s/ });
   await expect(durationRow.getByRole("cell").last()).toHaveText("−5 min 0 s");
+  const paceRow = page.getByRole("row", { name: /^Ritme mitjà / });
+  await expect(paceRow.getByRole("cell", { name: "8 min 20 s/km · Càlcul", exact: true })).toHaveCount(2);
 
   await page.goto("/#/workouts");
   await page.getByLabel("Des de", { exact: true }).fill("2026-10-01");

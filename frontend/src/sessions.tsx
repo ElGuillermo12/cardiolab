@@ -558,9 +558,9 @@ function MetricRows({ keys, entry }: { keys: string[]; entry: Entry }) {
   return (
     <div className="metric-rows">
       {keys.map((key) => {
-        const metric = entry.document.resultado.metrics[key],
-          target = entry.document.plan?.targets[key],
-          c = entry.comparisons[key];
+        const c = entry.comparisons[key];
+        const metric = c?.reading ?? entry.document.resultado.metrics[key];
+        const target = entry.document.plan?.targets[key];
         return (
           <div
             className={`metric-row ${target ? "with-target" : ""}`}
@@ -572,7 +572,7 @@ function MetricRows({ keys, entry }: { keys: string[]; entry: Entry }) {
             </div>
             <div>
               <span className="field-caption">Resultat</span>
-              <strong>{formatMetric(entry.document, key)}</strong>
+              <strong>{metric ? formatMetricValue(key, metric.value, true) : formatMetric(entry.document, key)}</strong>
               {metric && (
                 <small className="muted">
                   {labels[metric.source]} · {labels[metric.kind]}

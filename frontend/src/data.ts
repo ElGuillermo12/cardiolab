@@ -81,7 +81,7 @@ export type Entry = {
   attachments: Attachment[];
   comparisons: Record<
     string,
-    { value?: number | null; difference: number | null; status: string; label: string }
+    { value?: number | null; reading?: Metric | null; difference: number | null; status: string; label: string }
   >;
   activity: {
     walk_s: number | null;

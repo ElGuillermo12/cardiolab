@@ -8,7 +8,6 @@ import {
   go,
   labels,
   metrics,
-  formatMetric,
   formatMetricValue,
   formatDuration,
   today,
@@ -604,8 +603,10 @@ export function Statistics({ refresh, referenceDate = today() }: { refresh: () =
                       {Object.entries(metrics).map(([k, [label]]) => (
                         <tr key={k}>
                           <th>{label}</th>
-                          <td>{formatMetric(a.document, k)}</td>
-                          <td>{formatMetric(b.document, k)}</td>
+                          <td>{formatMetricValue(k, comparison?.[k]?.first, true)}
+                            {comparison?.[k]?.first_reading?.kind === "calculated" && " · Càlcul"}</td>
+                          <td>{formatMetricValue(k, comparison?.[k]?.second, true)}
+                            {comparison?.[k]?.second_reading?.kind === "calculated" && " · Càlcul"}</td>
                           <td>
                             {formatMetricValue(k, comparison?.[k]?.difference, true)}
                           </td>

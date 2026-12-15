@@ -22,6 +22,7 @@ from .db import GarminCredential, GarminImport, SessionLocal, Training
 from .domain import METRICS, Model, Workout, Plan
 from .garmin_fit import decode_fit
 from .garmin_view import fit_rows, category_index, export_summary, field_category, overview, tables
+from .metric_readings import resolve_workout
 from .security import Auth, fail, sport_target
 
 router = APIRouter()
@@ -286,8 +287,22 @@ def export(identifier: str, auth: Auth, format: str = "json", table: str | None 
             {key: value for key, value in item.items() if key != "rows"}
             for item in items if item["source"] != "FIT"
         ]
+        summary = export_summary(data)
+        resolved, provenance = resolve_workout(data["workout"], summary=summary["metrics"])
+        metrics = {}
+        for key, reading in resolved["resultado"]["metrics"].items():
+            if reading is None:
+                continue
+            archived = summary["metrics"].get(key, {})
+            if archived.get("value") != reading["value"]:
+                archived = {}
+            metrics[key] = {
+                "source": reading["source"], **archived, **provenance.get(key, {}),
+                "value": reading["value"], "unit": METRICS[key][1], "kind": reading["kind"],
+            }
+        summary["metrics"] = metrics
         body = json_cell({
-            "export_version": 2, "summary": export_summary(data),
+            "export_version": 2, "summary": summary,
             "categories": category_index(items),
             "missing_values": {"absent": "omitted key", "empty": "null", "zero": 0},
             **data, "json_fields": json_tables,

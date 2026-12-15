@@ -262,7 +262,77 @@ def test_plan_independent_and_filtered_export(logged):
     params = {"modality": "treadmill", "order": "asc"}
     items = logged.get("/api/workouts", params=params).json()
     docs = logged.get("/api/export", params=params).json()["sessions"]
-    assert len(docs) == 2 and docs == [item["document"] for item in items]
+    assert len(docs) == len(items) == 2
+    for exported, item in zip(docs, items, strict=True):
+        metrics = exported["resultado"]["metrics"]
+        pace = metrics.pop("pace_avg_s_km")
+        assert pace["kind"] == "calculated"
+        assert pace["value"] == pytest.approx(3600 / metrics["speed_avg_kmh"]["value"])
+        assert exported == item["document"]
     assert docs[0]["local_date"] < docs[1]["local_date"]
     assert len(logged.get("/api/workouts", params={**params, "day": docs[0]["local_date"]}).json()) == 1
     assert logged.get("/api/workouts?modality=other").status_code == 422
+
+
+def test_effective_metrics_match_across_stats_comparisons_and_exports(logged, upstream, monkeypatch):
+    monkeypatch.setitem(DETAIL["summaryDTO"], "minHR", 98)
+    monkeypatch.setitem(DETAIL["summaryDTO"], "averageSpeed", 2)
+    assert logged.post("/api/garmin/activities/4312/import", json={}).status_code == 200
+    identifier = "garmin-4312"
+    path = "/api/workouts/" + identifier
+    # Simula una importació anterior a la normalització de la FC mínima.
+    with SessionLocal.begin() as db:
+        row = db.scalar(select(Training).where(Training.id == identifier))
+        result = row.document["resultado"]
+        row.document = {**row.document, "resultado": {
+            **result, "metrics": {k: v for k, v in result["metrics"].items() if k != "hr_min_bpm"},
+        }}
+        original_result = row.document["resultado"]
+        archive = db.get(GarminImport, (row.space_id, identifier))
+        original_blobs = (archive.archive, archive.fit)
+
+    plan = {"targets": {
+        "pace_avg_s_km": {"kind": "max", "value": 500},
+        "hr_min_bpm": {"kind": "min", "value": 97},
+        "hr_max_bpm": {"kind": "max", "value": 150},
+    }}
+    assert logged.put(path + "/plan", json={"revision": 1, "plan": plan}).status_code == 200
+    workout = logged.get(path).json()
+    compare = logged.get("/api/compare", params={"first": identifier, "second": identifier}).json()
+    stats = logged.get("/api/statistics", params={"start": "2026-10-04", "end": "2026-10-04"}).json()
+    point = next(point for point in stats["sport_evolution"] if point["id"] == identifier)
+    exported = logged.get(path + "/export").json()["resultado"]["metrics"]
+    garmin_export = logged.get(path + "/garmin/export").json()
+    general = logged.get("/api/export?format=csv").text.lstrip("\ufeff")
+    csv_row = next(row for row in csv.DictReader(io.StringIO(general), delimiter=";")
+                   if row["Identificador"] == identifier)
+    for key, label, unit, value in [("pace_avg_s_km", "Ritme mitjà", "s/km", 500),
+                                    ("hr_min_bpm", "FC mínima", "bpm", 98)]:
+        assert workout["comparisons"][key]["value"] == compare[key]["first"] == value
+        assert workout["comparisons"][key]["status"] == "favorable"
+        assert compare[key]["difference"] == 0
+        assert point["metrics"][key] == exported[key]["value"] == value
+        assert garmin_export["summary"]["metrics"][key]["value"] == value
+        assert float(csv_row[f"{label} ({unit})"]) == value
+    assert exported["pace_avg_s_km"]["kind"] == "calculated"
+    assert csv_row["Font: Ritme mitjà"] == "Càlcul"
+    assert point["provenance"]["pace_avg_s_km"]["calculation"] == "3600 / speed_avg_kmh"
+    assert compare["hr_min_bpm"]["first_provenance"]["field"] == "summaryDTO.minHR"
+    assert workout["comparisons"]["hr_max_bpm"]["value"] is None
+    assert "hr_max_bpm" not in exported
+    assert workout["document"]["resultado"] == garmin_export["workout"]["resultado"] == original_result
+    with SessionLocal() as db:
+        archive = db.scalar(select(GarminImport).where(GarminImport.training_id == identifier))
+        assert (archive.archive, archive.fit) == original_blobs
+
+
+def test_recorded_pace_and_zero_are_preserved():
+    from app.metric_readings import resolve_metrics
+
+    recorded_pace = {"value": 420, "source": "user", "kind": "observed"}
+    for speed in [None, {"value": 0, "source": "user"}, {"value": 0.1, "source": "user"}]:
+        metrics = {"speed_avg_kmh": speed, "resp_min_bpm": {"value": 0, "source": "fit"}}
+        doc = {"resultado": {"metrics": metrics}}
+        assert resolve_metrics(doc) == (metrics, {})
+        metrics["pace_avg_s_km"] = recorded_pace
+        assert resolve_metrics(doc) == (metrics, {})

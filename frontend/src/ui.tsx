@@ -252,6 +252,7 @@ export function SessionCard({ entry }: { entry: Entry }) {
                   >
                     <span>
                       {metrics[key][0]} · {c?.value != null ? formatMetricValue(key,c.value,true) : formatMetric(d, key)}
+                      {c?.reading?.kind === "calculated" && " · Càlcul"}
                     </span>
                     <small>{c?.label || "No registrat"}</small>
                   </div>

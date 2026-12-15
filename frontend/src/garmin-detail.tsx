@@ -114,7 +114,7 @@ export function GarminDetail({ identifier, entry }: { identifier: string; entry:
       {plan && <section className="panel detail-panel">
         <h2>Objectius</h2><h3>{plan.objective}</h3><p>{plan.description}</p><p>{plan.instructions}</p>
         {Object.entries(plan.targets).map(([key,target])=>target && <div className={"specific "+entry.comparisons[key]?.status} key={key}>
-          {metrics[key][0]} · {formatTarget(key,target)} · Resultat {entry.comparisons[key]?.value != null ? formatMetricValue(key,entry.comparisons[key].value,true) : formatMetric(entry.document,key)} · {entry.comparisons[key]?.label}</div>)}
+          {metrics[key][0]} · {formatTarget(key,target)} · Resultat {entry.comparisons[key]?.value != null ? formatMetricValue(key,entry.comparisons[key].value,true) : formatMetric(entry.document,key)}{entry.comparisons[key]?.reading?.kind === "calculated" && " · Càlcul"} · {entry.comparisons[key]?.label}</div>)}
         {plan.segments.map(segment=><p key={segment.id}>{segment.id} · {labels[segment.activity]} · {segment.description}
           {Object.entries(segment.targets).map(([key,target])=>target && <span key={key}> · {metrics[key][0]} {formatTarget(key,target)}</span>)}</p>)}
       </section>}
