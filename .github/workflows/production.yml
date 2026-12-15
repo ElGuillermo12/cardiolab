@@ -37,6 +37,8 @@ jobs:
         run: |
           npm ci
           npm run build
+      - name: Comprova els permisos del desplegament
+        run: sh scripts/test-deploy-permissions.sh
       - name: Actualitza la branca production
         shell: bash
         env:
