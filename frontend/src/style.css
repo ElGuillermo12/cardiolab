@@ -1837,6 +1837,7 @@ td a {
   grid-template-columns: repeat(3,minmax(0,1fr));
   gap: 1rem;
 }
+.garmin-summary-metrics { grid-auto-rows: 1fr; }
 .garmin-metrics .metric-tile {
   background: var(--panel);
   border-radius: 1rem;
